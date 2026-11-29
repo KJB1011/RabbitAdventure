@@ -1,4 +1,5 @@
-﻿using System.Collections;
+﻿using DG.Tweening;
+using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using static Defines;
@@ -37,8 +38,17 @@ public class PlayerSkillUpgrades : MonoBehaviour
     [SerializeField] float _dashEmpowerBonus = 0.3f;    // 다음 공격 데미지 +30%
     [SerializeField] Color _dashEmpowerTint = new Color(1f, 0.8f, 0.55f); // 강화가 준비된 동안 캐릭터 색
 
-    [Header("회피기 강화: 순간이동")]
+    [Header("회피기 강화: 순간이동 (지금은 검사 목록에서 빠짐 — 나중에 마법사 토끼용으로 남겨 둠)")]
     [SerializeField] float _blinkClearRadius = 1.3f;     // 도착 지점 주변 적 탄환을 지우는 반경
+
+    [Header("회피기 강화: 방패 돌진")]
+    [SerializeField] float _shieldDurationRate = 0.55f;  // 대쉬 시간 배율 (작을수록 빠름)
+    [SerializeField] float _shieldDistanceRate = 0.7f;   // 대쉬 거리 배율 (짧게)
+    [SerializeField] float _shieldRadius = 1.3f;         // 반사 판정 반경
+    [SerializeField] float _shieldAngle = 110f;          // 앞쪽 부채꼴 전체 각도
+    [SerializeField] int _shieldReflectMax = 5;          // 한 번 돌진에 반사하는 최대 탄 수
+    [SerializeField] float _shieldReflectRate = 0.2f;    // 반사된 탄 하나당 20%
+    [SerializeField] Sprite _shieldSprite;
 
     // ── 특수기 ──
     [Header("특수기 강화: 모아베기")]
@@ -59,7 +69,9 @@ public class PlayerSkillUpgrades : MonoBehaviour
     [SerializeField] float _parryMoveRate = 0.3f;        // 자세 중 이동속도 배율
     [SerializeField] float _parryCounterRate = 15f;      // 반격 1500%
     [SerializeField] float _parryInvincibleTime = 0.6f;  // 반격 후 무적
-    [SerializeField, Range(0f, 1f)] float _parryFailRefund = 0.5f; // 실패하면 쿨타임 이만큼 돌려받음
+    // 성공하면 쿨타임이 줄어든다 (실패 벌칙은 0으로 두면 쿨타임 그대로)
+    [SerializeField, Range(0f, 1f)] float _parrySuccessRefund = 0.5f;  // 성공: 쿨타임의 50%를 돌려받음 (8초 → 약 4초)
+    [SerializeField, Range(0f, 2f)] float _parryFailPenalty = 0f;      // 실패: 쿨타임 증가 비율 (0 = 그대로 8초)
 
     [Header("특수기 강화: 검 꽂기")]
     [SerializeField] float _plantRadius = 2f;
@@ -85,7 +97,7 @@ public class PlayerSkillUpgrades : MonoBehaviour
     PlayerController _player;
 
     // 고른 강화
-    bool _hasGale, _hasDashEmpower, _hasBlink;
+    bool _hasGale, _hasDashEmpower, _hasBlink, _hasShield;
     SuperStyle _superStyle = SuperStyle.Normal;
     SpecialStyle _specialStyle = SpecialStyle.Normal;
 
@@ -109,8 +121,8 @@ public class PlayerSkillUpgrades : MonoBehaviour
     // ══ PlayerController가 물어보는 값들 ═══════════════════════
 
     public bool HasBlink => _hasBlink;
-    public float DashDistanceRate => _hasGale ? _galeDistanceRate : 1f;
-    public float DashDurationRate => _hasGale ? _galeDurationRate : 1f;
+    public float DashDistanceRate => _hasGale ? _galeDistanceRate : _hasShield ? _shieldDistanceRate : 1f;
+    public float DashDurationRate => _hasGale ? _galeDurationRate : _hasShield ? _shieldDurationRate : 1f;
     public bool HasSuperUpgrade => _superStyle != SuperStyle.Normal;
     public bool UsesSpiritGauge => _specialStyle == SpecialStyle.Spirit;
     public float SpiritShadow => _spiritRequiredHits <= 0 ? 0f : 1f - Mathf.Clamp01((float)_spiritGauge / _spiritRequiredHits);
@@ -154,6 +166,7 @@ public class PlayerSkillUpgrades : MonoBehaviour
             case SkillUpgradeType.DashDoubleCharge: _player.SetMaxDashCharges(_upgradedDashCharges); break;
             case SkillUpgradeType.DashEmpower: _hasDashEmpower = true; break;
             case SkillUpgradeType.DashBlink: _hasBlink = true; break;
+            case SkillUpgradeType.DashShield: _hasShield = true; break;
 
             // 특수기
             case SkillUpgradeType.SuperCharge: _superStyle = SuperStyle.Charge; break;
@@ -187,6 +200,7 @@ public class PlayerSkillUpgrades : MonoBehaviour
         _isParrying = false;
         EndMoonBuff();
         ClearAttached(ref _chargeGlow);
+        if (_shieldVisual != null) { _shieldVisual.DOKill(); _shieldVisual.gameObject.SetActive(false); }
     }
 
     // ══ 몸에 붙는 지속 이펙트 (오라 등) ════════════════════════
@@ -297,9 +311,10 @@ public class PlayerSkillUpgrades : MonoBehaviour
         }
     }
 
-    /// <summary>대쉬로 움직이는 매 프레임 (질풍: 지나가는 자리의 적을 벤다)</summary>
+    /// <summary>대쉬로 움직이는 매 프레임 (질풍: 지나가는 자리의 적을 벤다 / 방패 돌진: 앞쪽 탄환 반사)</summary>
     public void OnDashMoving()
     {
+        if (_hasShield) ShieldReflect();
         if (!_hasGale) return;
 
         Vector2 pos = transform.position;
@@ -325,11 +340,130 @@ public class PlayerSkillUpgrades : MonoBehaviour
         if (hitAny) PlayHitSound();
     }
 
-    /// <summary>대쉬가 끝난 순간 (도약의 일격: 다음 공격 강화 준비)</summary>
+    /// <summary>대쉬가 끝난 순간 (도약의 일격: 다음 공격 강화 준비 / 방패 돌진: 방패 내리기)</summary>
     public void OnDashFinished()
     {
         _player.SetTrailBoost(false);
         if (_hasDashEmpower) SetDashEmpowerReady(true);
+        if (_hasShield) HideShield();
+    }
+
+    // ── 회피기 강화: 방패 돌진 ──────────────────────────────
+    Vector2 _dashDir = Vector2.right;
+    int _shieldReflected;              // 이번 돌진에서 반사한 탄 수
+    SpriteRenderer _shieldVisual;      // 돌진하는 동안 앞에 드는 방패
+    Material _effectMaterial;
+
+    /// <summary>대쉬 방향이 정해진 순간 (PlayerController.DashRoutine) — 방패를 그 방향 앞에 든다</summary>
+    public void OnDashAim(Vector2 dir)
+    {
+        if (!_hasShield) return;
+        _dashDir = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector2.right;
+        _shieldReflected = 0;
+        ShowShield();
+        SoundManager.Instance.PlaySFXPitch("SFX/Gen_ChargeStep", 0.6f, 0.7f); // 방패 드는 "쿵"
+    }
+
+    void ShowShield()
+    {
+        if (_shieldSprite == null) return;
+        if (_shieldVisual == null)
+        {
+            var go = new GameObject("ShieldVisual");
+            go.transform.SetParent(transform, false);
+            _shieldVisual = go.AddComponent<SpriteRenderer>();
+            _shieldVisual.sprite = _shieldSprite;
+            var body = _player.CharSprite;
+            if (body != null)
+            {
+                _shieldVisual.sharedMaterial = body.sharedMaterial;
+                _shieldVisual.sortingLayerID = body.sortingLayerID;
+                _shieldVisual.sortingOrder = body.sortingOrder + 2;
+            }
+        }
+        var t = _shieldVisual.transform;
+        t.DOKill();
+        _shieldVisual.DOKill();
+        _shieldVisual.gameObject.SetActive(true);
+        _shieldVisual.color = Color.white;
+        t.localPosition = _dashDir * 0.55f;
+        t.localRotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(_dashDir.y, _dashDir.x) * Mathf.Rad2Deg);
+        _shieldVisual.flipY = _dashDir.x < 0f; // 왼쪽으로 돌진할 때 방패가 뒤집혀 보이지 않게
+        t.localScale = Vector3.one * 0.6f;
+        t.DOScale(1.3f, 0.08f).SetEase(Ease.OutBack);
+    }
+
+    void HideShield()
+    {
+        if (_shieldVisual == null || !_shieldVisual.gameObject.activeSelf) return;
+        _shieldVisual.DOKill();
+        _shieldVisual.DOFade(0f, 0.12f).OnComplete(() => { if (_shieldVisual != null) _shieldVisual.gameObject.SetActive(false); });
+    }
+
+    // 앞쪽 부채꼴에 들어온 적 탄환을 막아 반사한다 (한 번 돌진에 최대 5개)
+    void ShieldReflect()
+    {
+        if (_shieldReflected >= _shieldReflectMax) return;
+
+        Vector2 pos = transform.position;
+        VFXManager.Instance.GetActiveBullets(_bulletBuffer);
+        bool reflectedThisFrame = false;
+        foreach (var bullet in _bulletBuffer)
+        {
+            if (_shieldReflected >= _shieldReflectMax) break;
+            Vector2 from = bullet.transform.position;
+            Vector2 to = from - pos;
+            if (to.sqrMagnitude > _shieldRadius * _shieldRadius) continue;
+            if (Vector2.Angle(_dashDir, to) > _shieldAngle * 0.5f) continue; // 방패 앞쪽만
+
+            // 탄 모양 그대로 금빛으로 되돌려 보낸다
+            var sr = bullet.GetComponentInChildren<SpriteRenderer>();
+            Sprite sprite = sr != null ? sr.sprite : null;
+            bullet.ReleaseSelf();
+            _shieldReflected++;
+            reflectedThisFrame = true;
+
+            var target = HomingMissile.FindNearestEnemy(from);
+            Vector2 outDir = to.sqrMagnitude > 0.0001f ? to.normalized : _dashDir; // 방패에서 튕겨 나가는 방향
+            var style = new HomingMissile.Style
+            {
+                speed = 14f, turnRate = 720f, lifeTime = 2f, trailTime = 0.2f, trailWidth = 0.1f,
+                bodyColor = new Color(1f, 0.9f, 0.5f),
+                trailHead = new Color(1f, 0.9f, 0.5f), trailTail = new Color(1f, 0.6f, 0.2f),
+            };
+            float rate = _shieldReflectRate;
+            HomingMissile.Launch(from, outDir, target, _player, rate, sprite != null ? sprite : Resources.Load<Sprite>("UI/AmmoBullet"),
+                                 EffectMaterial, _player.CharSprite != null ? _player.CharSprite.sortingLayerID : 0, style,
+                                 (enemy, col, point, dir) =>
+                                 {
+                                     HitEnemy(enemy, point, rate);
+                                     _player.NotifyAttackHit(enemy, AttackType.Dash);
+                                     PlayHitSound();
+                                 });
+            VFXManager.Instance.Play("HitSpark", from, Quaternion.LookRotation(outDir, Vector3.back));
+        }
+        _bulletBuffer.Clear();
+
+        if (reflectedThisFrame)
+        {
+            SoundManager.Instance.PlaySFXPitch("SFX/Gen_Parry", 1.35f, 0.55f); // 방패에 "챙"
+            if (_shieldVisual != null) _shieldVisual.transform.DOPunchScale(Vector3.one * 0.2f, 0.1f, 1);
+        }
+    }
+
+    // 빛나는 이펙트용 그리기 설정 (총알 궤적과 같은 것, 조명 영향 없음)
+    Material EffectMaterial
+    {
+        get
+        {
+            if (_effectMaterial == null)
+            {
+                var tracer = Resources.Load<GameObject>("VFX/BulletTracerVFX");
+                var sr = tracer != null ? tracer.GetComponentInChildren<SpriteRenderer>(true) : null;
+                _effectMaterial = sr != null ? sr.sharedMaterial : null;
+            }
+            return _effectMaterial;
+        }
     }
 
     /// <summary>공격을 시작할 때 호출. 다음 공격 강화가 준비돼 있으면 소모하고 배율을 돌려준다 (없으면 1)</summary>
@@ -397,7 +531,7 @@ public class PlayerSkillUpgrades : MonoBehaviour
     {
         _player.IsAttacking = true;
         _player.BeginEmpoweredAttack();
-        _player.PlayAnim("isSuper");
+        _player.SuperWindup(); // 모으는 동안 준비 자세로 칼을 잡고 있다가
         _player.SetMoveSpeedRate(_player.SuperChargeSpeedRate);
 
         // 모으기 시작: "띵" + 몸에 작은 빛 (단계가 오를수록 소리는 높게, 빛은 크게)
@@ -436,6 +570,7 @@ public class PlayerSkillUpgrades : MonoBehaviour
         ClearAttached(ref _chargeGlow);
         if (_player.IsGameOver)
         {
+            _player.SuperAnimEnd();
             _player.EndAttack();
             yield break;
         }
@@ -443,6 +578,7 @@ public class PlayerSkillUpgrades : MonoBehaviour
         int i = Mathf.Clamp(stage - 1, 0, _chargeDamage.Length - 1);
         _player.SetDamageMultiplier(_chargeDamage[i]);
         bool done = false;
+        _player.SuperSwing(); // 떼는 순간 휘두르기
         _player.Attack.SuperAttackStart(() => done = true, _chargeRange[Mathf.Min(i, _chargeRange.Length - 1)]);
         yield return new WaitUntil(() => done);
         _player.SetDamageMultiplier(1f);
@@ -461,6 +597,7 @@ public class PlayerSkillUpgrades : MonoBehaviour
         for (int i = 0; i < _spinCount; i++)
         {
             Vector2 c = transform.position;
+            _player.SuperSwing(); // 한 바퀴마다 휘두르기 모션
             var vfx = VFXManager.Instance.Play("SpinVFX", c, Quaternion.Euler(0f, 0f, i * 120f));
             if (vfx != null) vfx.transform.localScale = Vector3.one * m;
             // 바퀴마다 조금씩 높아지는 칼 소리 (슝-슝-슝↑)
@@ -480,6 +617,7 @@ public class PlayerSkillUpgrades : MonoBehaviour
         _player.IsAttacking = true;
         _isParrying = true;
         _parrySucceeded = false;
+        _player.SuperWindup(); // 자세를 잡는 동안 칼을 잡고 기다린다
         _player.SetMoveSpeedRate(_parryMoveRate);
         _player.SetFlash(0.6f);
         SoundManager.Instance.PlaySFXPitch("SFX/Gen_ChargeStep", 0.75f, 0.7f); // 낮은 "띵" = 자세를 잡았다
@@ -509,14 +647,21 @@ public class PlayerSkillUpgrades : MonoBehaviour
             _player.BeginEmpoweredAttack();
             _player.SetDamageMultiplier(_parryCounterRate);
             bool done = false;
+            _player.SuperSwing(); // 받아친 순간 휘두르기
             _player.Attack.SuperAttackStart(() => done = true, 1.2f);
             yield return new WaitUntil(() => done);
             _player.SetDamageMultiplier(1f);
+
+            // 성공 보상: 쿨타임 크게 감소
+            _player.RefundSuperCooldown(_parrySuccessRefund);
         }
         else
         {
-            // 실패: 쿨타임 일부를 돌려받는다
-            _player.RefundSuperCooldown(_parryFailRefund);
+            // 실패: 벌칙이 있으면 쿨타임이 길어진다 (지금은 0 = 그대로). 헛손질 "툭" + "빗나감…"
+            _player.SuperAnimEnd(); // 휘두르지 않고 자세를 푼다
+            if (_parryFailPenalty > 0f) _player.ExtendSuperCooldown(_parryFailPenalty);
+            SoundManager.Instance.PlaySFXPitch("SFX/Gen_ChargeStep", 0.5f, 0.5f);
+            FloatingTextManager.Instance.ShowItemEffect("빗나감…", new Color(0.65f, 0.65f, 0.7f), transform.position);
         }
 
         yield return new WaitForSeconds(0.15f);
@@ -537,7 +682,7 @@ public class PlayerSkillUpgrades : MonoBehaviour
     {
         _player.IsAttacking = true;
         _player.BeginEmpoweredAttack();
-        _player.PlayAnim("isSuper");
+        _player.SuperSwing(); // 꽂는 순간 내려치기 (휘두르기 프레임부터)
         SoundManager.Instance.PlaySFX("SFX/Gen_SwordPlant");               // "쿵-징"
         VFXManager.Instance.Play("GroundHitVFX", transform.position);       // 땅이 갈라지는 먼지
         IngameManager.Instance.ShakeCamera(0.1f, 0.1f);

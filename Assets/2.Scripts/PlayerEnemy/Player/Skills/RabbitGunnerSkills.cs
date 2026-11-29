@@ -17,9 +17,12 @@ using static Defines;
 /// 기본기 숙련도 강화 (SkillMasteryManager에서 골라서 ApplyUpgrade로 켠다)
 ///   확장 탄창 : 6발 → 10발, 재장전 2초 → 2.5초
 ///   탄 회수   : 치명타 확률 +10%, 치명타가 터지면 총알 1발이 돌아온다
-///   정밀 사격 : 쏜 순간 커서가 맞은 적 피격 원의 가운데에 있으면 +30% 추가 피해 (노란 타격 이펙트 + "칭!")
+///   유도탄    : 커서에 가장 가까운 적을 쫓아가는 빠른 유도탄으로 바뀜 (TrailRenderer 꼬리)
 ///   차지샷    : 누르고 있으면 모으고, 다 모은 뒤 놓으면 총알 3발을 쓰는 관통 500% 저격탄
 /// 기본기 강화는 기본기를 연달아 쏘는 특수기(속사)에도 그대로 적용된다 (차지샷 제외).
+///
+/// 칼끝 일격(아티팩트): 총잡이는 "정밀 사격" — 쏜 순간(유도탄은 맞는 순간) 커서가 맞은 적 피격 원의
+///   가운데(반지름 40%)에 있으면 확정 치명타 (노란 타격 이펙트 + "칭!")
 ///
 /// 회피기 숙련도 강화
 ///   특수탄 장전 : 구르기로 장전하면 맨 위 3발이 소이탄 (맞으면 2초 화상, 초당 20%). 탄환 줄에 주황색
@@ -32,6 +35,12 @@ using static Defines;
 ///   탄창 비우기 일격 : 1초 조준(느리게 이동) 후 남은 탄 × 120% 관통 저격, 이후 재장전
 ///   포탑             : 플레이어 발밑에 6초 설치, 가장 가까운 적에게 0.4초마다 유도탄 (각 50%)
 ///   수류탄           : 커서 위치로 던져 1초 뒤 폭발 (반경 2, 500%)
+///
+/// 필살기 숙련도 강화 (하나만, 시간을 멈추거나 느리게 하지 않는다 — 멀티플레이 고려)
+///   마무리 일제사격 : 쌍권총 그대로 + 끝나는 순간 즉시 재장전하고 그 탄을 모두 연사 (소이탄·기본기 강화 적용)
+///   저격           : 화면이 어두워지고 이동 불가, 3초 안에 클릭한 커서 위치(아주 좁은 범위)에 3000% 한 발
+///   당근 개틀링    : 8초 동안 총알 무제한 + 특수기 사용 불가, 꾹 눌러 1초 예열 후 연사 (40%, 이동속도 80% 감소)
+///   당근 폭격      : 커서 위치(반경 3)에 3초 동안 포탄이 떨어짐 (0.25초마다, 각 120%)
 /// </summary>
 public class RabbitGunnerSkills : CharacterSkills
 {
@@ -57,9 +66,12 @@ public class RabbitGunnerSkills : CharacterSkills
     [Header("기본기 강화: 탄 회수")]
     [SerializeField] float _refundCritBonus = 10f;     // 치명타 확률 +10% (CritRate는 % 단위)
 
-    [Header("기본기 강화: 정밀 사격")]
-    [SerializeField] float _precisionBonus = 0.3f;     // +30%
-    [Tooltip("커서가 피격 원 반지름의 몇 배 안쪽에 있으면 '가운데'로 칠지 (0.4 = 가운데 40%)")]
+    [Header("기본기 강화: 유도탄")]
+    [SerializeField] float _homingSpeed = 20f;         // 포탑 유도탄(9)보다 훨씬 빠르게
+    [SerializeField] float _homingTurnRate = 900f;     // 초당 꺾는 각도
+
+    [Header("칼끝 일격(아티팩트) 판정 = 정밀 사격")]
+    [Tooltip("쏜 순간 커서가 맞은 적 피격 원 반지름의 몇 배 안쪽에 있으면 '정밀 사격'으로 칠지 (0.4 = 가운데 40%)")]
     [SerializeField] float _precisionRadiusRate = 0.4f;
 
     [Header("기본기 강화: 차지샷")]
@@ -71,9 +83,9 @@ public class RabbitGunnerSkills : CharacterSkills
 
     [Header("회피기 강화: 특수탄 장전 (소이탄)")]
     [SerializeField] int _incendiaryCount = 3;         // 구르기로 장전하면 맨 위 3발
-    [SerializeField] float _burnDuration = 2f;
-    [SerializeField] float _burnTickInterval = 0.5f;
-    [SerializeField] float _burnRatePerSecond = 0.2f;  // 초당 20%
+    [SerializeField] float _burnDuration = 2f;         // 마지막으로 맞은 뒤 이만큼 더 탄다 (다시 맞으면 연장)
+    [SerializeField] float _burnTickInterval = 0.25f;  // 0.25초마다
+    [SerializeField] float _burnRatePerSecond = 0.2f;  // 초당 20% (한 번에 5%)
 
     [Header("회피기 강화: 백스텝 산탄")]
     [SerializeField] int _pelletCount = 5;
@@ -112,6 +124,32 @@ public class RabbitGunnerSkills : CharacterSkills
     [SerializeField] Sprite _grenadeSprite;
     [SerializeField] Sprite _circleSprite;             // 폭발 범위 표시용 원
 
+    [Header("필살기 강화: 마무리 일제사격")]
+    [SerializeField] float _finaleInterval = 0.07f;    // 재장전한 탄을 쏟아붓는 간격
+
+    [Header("필살기 강화: 저격")]
+    [SerializeField] float _sniperMaxTime = 3f;        // 발동부터 쏘기까지 최대 시간 (지나면 자동 발사)
+    [SerializeField] float _sniperDamageRate = 30f;    // 3000%
+    [SerializeField] float _sniperRadius = 0.35f;      // 맞는 범위 (매우 좁게)
+
+    [Header("필살기 강화: 당근 개틀링")]
+    [SerializeField] float _gatlingDuration = 8f;
+    [SerializeField] float _gatlingSpinUp = 1f;        // 누르고 이만큼 예열해야 발사 시작 (연타 방지)
+    [SerializeField] float _gatlingInterval = 0.065f;  // 초당 약 15발
+    [SerializeField] float _gatlingDamageRate = 0.4f;  // 한 발당 40%
+    [SerializeField] float _gatlingMoveRate = 0.2f;    // 돌리는 동안 이동속도 80% 감소
+    [SerializeField] float _gatlingSpread = 5f;        // 좌우로 흩어지는 각도
+    [SerializeField] float _gatlingMuzzleOffset = 0.6f;
+    [SerializeField] Sprite _gatlingSprite;
+
+    [Header("필살기 강화: 당근 폭격")]
+    [SerializeField] float _airstrikeDuration = 3f;
+    [SerializeField] float _airstrikeRadius = 3f;      // 포탄이 떨어지는 범위
+    [SerializeField] float _airstrikeInterval = 0.25f;
+    [SerializeField] float _airstrikeBlastRadius = 1.1f;
+    [SerializeField] float _airstrikeDamageRate = 1.2f; // 포탄 한 발당 120%
+    [SerializeField] Sprite _shellSprite;
+
     [Header("연결")]
     [SerializeField] SpriteRenderer _gun;              // 손에 든 총 (커서 쪽을 향함, AttackArea의 자식)
     [SerializeField] SpriteRenderer _offhandGun;       // 쌍권총일 때만 보이는 두 번째 총
@@ -123,6 +161,7 @@ public class RabbitGunnerSkills : CharacterSkills
     static readonly Color DefaultTracerColor = new Color(1f, 0.95f, 0.7f, 1f); // TracerVFX 기본 색과 같게
     static readonly Color IncendiaryTracerColor = new Color(1f, 0.45f, 0.2f, 1f);
     static readonly Color QuickDrawTracerColor = new Color(0.85f, 0.95f, 1f, 1f);
+    static readonly Color GatlingTracerColor = new Color(1f, 0.8f, 0.5f, 0.9f);
 
     int _bullets;
     bool _isReloading;
@@ -132,7 +171,7 @@ public class RabbitGunnerSkills : CharacterSkills
 
     // 고른 기본기 강화
     bool _hasCritRefund;
-    bool _hasPrecision;
+    bool _hasHomingShot;
     bool _hasChargeShot;
 
     // 고른 회피기 강화
@@ -144,6 +183,10 @@ public class RabbitGunnerSkills : CharacterSkills
     // 고른 특수기 강화 (하나만 고를 수 있으므로 종류 하나로)
     enum SuperStyle { Rapid, Overdrive, DumpShot, Turret, Grenade }
     SuperStyle _superStyle = SuperStyle.Rapid;
+
+    // 고른 필살기 강화
+    enum SpecialStyle { Dual, Finale, Sniper, Gatling, Airstrike }
+    SpecialStyle _specialStyle = SpecialStyle.Dual;
 
     int _incendiaryRounds;    // 남은 탄 중 맨 위 몇 발이 소이탄인지
     float _quickDrawUntil;    // 이 시각까지 쏘는 첫 발이 퀵 드로우
@@ -185,8 +228,8 @@ public class RabbitGunnerSkills : CharacterSkills
                 _hasCritRefund = true;
                 Player.AddCritRate(_refundCritBonus);
                 return true;
-            case SkillUpgradeType.GunPrecision:
-                _hasPrecision = true;
+            case SkillUpgradeType.GunHomingShot:
+                _hasHomingShot = true;
                 return true;
             case SkillUpgradeType.GunChargeShot:
                 _hasChargeShot = true;
@@ -196,6 +239,11 @@ public class RabbitGunnerSkills : CharacterSkills
             case SkillUpgradeType.GunDumpShot: _superStyle = SuperStyle.DumpShot; return true;
             case SkillUpgradeType.GunTurret: _superStyle = SuperStyle.Turret; return true;
             case SkillUpgradeType.GunGrenade: _superStyle = SuperStyle.Grenade; return true;
+
+            case SkillUpgradeType.GunFinale: _specialStyle = SpecialStyle.Finale; return true;
+            case SkillUpgradeType.GunSniper: _specialStyle = SpecialStyle.Sniper; return true;
+            case SkillUpgradeType.GunGatling: _specialStyle = SpecialStyle.Gatling; return true;
+            case SkillUpgradeType.GunAirstrike: _specialStyle = SpecialStyle.Airstrike; return true;
 
             case SkillUpgradeType.GunIncendiary: _hasIncendiary = true; return true;
             case SkillUpgradeType.GunBackstep: _hasBackstep = true; return true;
@@ -210,6 +258,7 @@ public class RabbitGunnerSkills : CharacterSkills
     {
         get
         {
+            if (_isGatling) return false; // 개틀링 중에는 기본기 대신 개틀링이 쏜다 (UpdateGatling)
             if (_bullets > 0 && !_isReloading) return true;
             if (!_isReloading) StartReload(); // 비었는데 재장전을 안 하고 있으면 시작
             return false;
@@ -246,6 +295,13 @@ public class RabbitGunnerSkills : CharacterSkills
         public AttackType type;    // 적중 알림 종류 (아티팩트용)
     }
 
+    // 한 발 쏠 때 소리 (개틀링은 짧고 가벼운 "드륵" 소리)
+    void PlayShotSound()
+    {
+        if (_isGatling) SoundManager.Instance.PlaySFXPitch("SFX/Gen_GatlingShot", UnityEngine.Random.Range(0.95f, 1.05f), 0.55f);
+        else SoundManager.Instance.PlaySFXVaried("SFX/Gen_Gunshot", 0.06f);
+    }
+
     // 몸 → 커서 방향 (총구가 커서보다 앞에 있어도 방향이 뒤집히지 않게)
     Vector2 AimDirection()
     {
@@ -258,8 +314,14 @@ public class RabbitGunnerSkills : CharacterSkills
     /// 커서 방향으로 일직선으로 한 발.
     /// 일반 탄: 처음 맞은 적(또는 상자) 1명에게만 / 차지샷·퀵 드로우: 길 위의 모든 적을 관통
     /// </summary>
-    /// <param name="free">총알을 쓰지 않는 발 (오버드라이브의 처음 1초)</param>
-    void Fire(bool charged, bool free = false)
+    /// <param name="free">총알을 쓰지 않는 발 (오버드라이브의 처음 1초, 개틀링)</param>
+    /// <param name="spread">좌우로 무작위로 흩어지는 각도 (개틀링)</param>
+    /// <param name="rateScale">피해 배율 (개틀링 40%)</param>
+    /// <param name="type">
+    /// 적중 알림 종류 (아티팩트가 "기본기 적중"으로 셀지). 특수기 속사는 Super, 필살기 개틀링·일제사격은 Special
+    /// → 달토끼의 절구·가속의 회중시계 같은 "기본기 적중" 아티팩트가 스킬 자신의 탄으로 쿨타임을 줄이지 않게
+    /// </param>
+    void Fire(bool charged, bool free = false, float spread = 0f, float rateScale = 1f, AttackType type = AttackType.Basic)
     {
         if (!free && _bullets <= 0) return;
         int used = free ? 0 : (charged ? Mathf.Min(_chargeBulletCost, _bullets) : 1);
@@ -281,21 +343,34 @@ public class RabbitGunnerSkills : CharacterSkills
         var gun = NextGun();
         Vector2 muzzle = MuzzleOf(gun);
         Vector2 aim = AimDirection();
+        if (spread > 0f) aim = Quaternion.Euler(0f, 0f, UnityEngine.Random.Range(-spread, spread)) * aim;
 
         var shot = new Shot
         {
-            rate = _damageRate * (charged ? _chargeDamageRate : 1f),
+            rate = _damageRate * (charged ? _chargeDamageRate : 1f) * rateScale,
             pierce = charged || quick,
             forceCrit = quick,
             incendiary = incendiary,
-            type = AttackType.Basic,
+            type = type,
         };
+        // 기본기 강화(유도탄): 차지샷이 아닌 탄은 커서에 가장 가까운 적을 쫓아가는 빠른 유도탄
+        if (_hasHomingShot && !charged)
+        {
+            LaunchHomingShot(muzzle, aim, shot, quick);
+            PlayShotSound();
+            if (quick) SoundManager.Instance.PlaySFXPitch("SFX/Gen_TipPing", 1.4f, 0.7f);
+            if (gun != null) StartCoroutine(RecoilRoutine(gun.transform, gun == _offhandGun ? _offhandRestPos : _gunRestPos, 0.08f));
+            if (!free && _bullets <= 0) StartReload();
+            return;
+        }
+
         Vector2 end = CastShot(muzzle, aim, _maxRange, shot);
 
         // 총알 궤적 + 총구 불꽃 + 소리 + 반동
         if (charged) ShowTracer(muzzle, end, 2.5f, ChargedTracerColor, 2.5f); // 굵고 오래 남는 금빛
         else if (quick) ShowTracer(muzzle, end, 1.8f, QuickDrawTracerColor, 1.3f); // 하얗고 굵게
         else if (incendiary) ShowTracer(muzzle, end, 1.3f, IncendiaryTracerColor, 1f); // 주황
+        else if (_isGatling) ShowTracer(muzzle, end, 0.7f, GatlingTracerColor, 0.8f); // 가늘고 짧게 (많이 쏘므로)
         else ShowTracer(muzzle, end, 1f, null, 1f);
 
         if (charged)
@@ -305,7 +380,7 @@ public class RabbitGunnerSkills : CharacterSkills
         }
         else
         {
-            SoundManager.Instance.PlaySFXVaried("SFX/Gen_Gunshot", 0.06f);
+            PlayShotSound();
             if (quick) SoundManager.Instance.PlaySFXPitch("SFX/Gen_TipPing", 1.4f, 0.7f); // "팅!"
         }
         if (gun != null) StartCoroutine(RecoilRoutine(gun.transform, gun == _offhandGun ? _offhandRestPos : _gunRestPos, charged ? 0.18f : 0.08f));
@@ -327,7 +402,7 @@ public class RabbitGunnerSkills : CharacterSkills
             {
                 var enemy = hit.collider.GetComponentInParent<EnemyBase>();
                 if (enemy == null || enemy.IsDead || !hitEnemies.Add(enemy)) continue;
-                HitEnemy(enemy, hit, muzzle, aim, shot);
+                HitEnemy(enemy, hit.collider, hit.point, aim, shot);
                 if (!shot.pierce) { end = hit.point; break; }
                 continue;
             }
@@ -341,20 +416,57 @@ public class RabbitGunnerSkills : CharacterSkills
         return end;
     }
 
-    void HitEnemy(EnemyBase enemy, RaycastHit2D hit, Vector2 muzzle, Vector2 aim, Shot shot)
+    // ── 기본기 강화: 유도탄 ──────────────────────────────────
+    void LaunchHomingShot(Vector2 muzzle, Vector2 aim, Shot shot, bool quick)
     {
-        float rate = shot.rate;
-        bool precise = _hasPrecision && IsPreciseHit(hit.collider, Utils.GetMousePos());
-        if (precise) rate *= 1f + _precisionBonus;
+        var style = new HomingMissile.Style
+        {
+            speed = _homingSpeed,
+            turnRate = _homingTurnRate,
+            lifeTime = 1.5f,
+            trailTime = 0.15f,
+            trailWidth = quick ? 0.14f : 0.09f,
+            bodyColor = shot.incendiary ? new Color(1f, 0.55f, 0.3f) : new Color(0.8f, 0.95f, 1f),
+            trailHead = shot.incendiary ? new Color(1f, 0.6f, 0.25f) : (quick ? Color.white : new Color(0.7f, 0.92f, 1f)),
+            trailTail = shot.incendiary ? new Color(1f, 0.3f, 0.1f) : new Color(0.3f, 0.6f, 1f),
+        };
+        // 커서에 가장 가까운 적을 노린다 (없으면 커서 쪽으로 곧게)
+        var target = HomingMissile.FindNearestEnemy(Utils.GetMousePos());
+        HomingMissile.Launch(muzzle, aim, target, Player, shot.rate, Resources.Load<Sprite>("UI/AmmoBullet"), EffectMaterial,
+                             _gun != null ? _gun.sortingLayerID : 0, style,
+                             (enemy, col, point, dir) => HitEnemy(enemy, col, point, dir, shot));
 
-        int damage = Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn(shot.forceCrit, out bool isCrit) * rate));
+        // 총구 섬광만 (궤적 대신 유도탄 꼬리)
+        var flash = VFXManager.Instance.Play("MuzzleFlashVFX", muzzle);
+        if (flash != null && flash.TryGetComponent(out MuzzleFlashVFX fx))
+        {
+            fx.Show(muzzle, aim);
+            fx.transform.localScale = Vector3.one;
+        }
+    }
+
+    // 지금 맞히는 탄이 정밀 사격(커서가 적 가운데)인지 → 칼끝 일격 판정에 쓰인다 (IsTipHit)
+    bool _currentHitPrecise;
+    public override bool? IsTipHit => _currentHitPrecise;
+
+    /// <param name="col">맞은 적의 콜라이더 (정밀 사격 판정용)</param>
+    /// <param name="point">맞은 위치 (타격 이펙트)</param>
+    /// <param name="dir">총알이 날아가던 방향</param>
+    void HitEnemy(EnemyBase enemy, Collider2D col, Vector2 point, Vector2 dir, Shot shot)
+    {
+        // 칼끝 일격(아티팩트): 총잡이는 커서를 적 가운데에 두고 맞히면 확정 치명타
+        _currentHitPrecise = IsPreciseHit(col, Utils.GetMousePos());
+        bool tipCrit = Player.CheckCritRules(point);
+        _currentHitPrecise = false;
+
+        int damage = Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn(shot.forceCrit || tipCrit, out bool isCrit) * shot.rate));
         enemy.DamageTaken(damage);
         IngameManager.Instance.Flash(enemy.CharSprite, 0.05f);
         DamageTextManager.Instance.Show(damage, isCrit, enemy.transform.position);
-        VFXManager.Instance.Play("HitSpark", hit.point, Quaternion.LookRotation(aim, Vector3.back));
+        VFXManager.Instance.Play("HitSpark", point, Quaternion.LookRotation(dir, Vector3.back));
 
-        // 정밀 사격: 검사의 "도약의 일격"처럼 노란 타격 이펙트 + "칭!"
-        if (precise)
+        // 칼끝 일격으로 터진 치명타: 노란 타격 이펙트 + "칭!" (일반 치명타와 구분)
+        if (tipCrit)
         {
             VFXManager.Instance.Play("EmpowerHitVFX", enemy.transform.position);
             SoundManager.Instance.PlaySFXPitch("SFX/Gen_TipPing", 1.15f, 0.6f);
@@ -370,21 +482,26 @@ public class RabbitGunnerSkills : CharacterSkills
     }
 
     // ── 회피기 강화: 특수탄 장전 (소이탄 화상) ───────────────
+    // 적마다 화상이 끝나는 시각 (다시 맞으면 이 시각만 뒤로 미룬다)
+    readonly Dictionary<EnemyBase, float> _burnUntil = new();
+
     void StartBurn(EnemyBase enemy)
     {
-        // 이미 타고 있으면 처음부터 다시 (겹치지 않고 시간만 새로)
-        if (_burns.TryGetValue(enemy, out var running) && running != null) StopCoroutine(running);
+        // 겹치지 않는다. 이미 타고 있으면 남은 시간만 다시 2초로 늘리고, 피해가 들어가는 박자는 끊지 않는다
+        // (예전엔 처음부터 다시 시작해서, 0.5초보다 빨리 연달아 맞으면 화상 피해가 한 번도 안 들어갔다)
+        _burnUntil[enemy] = Time.time + _burnDuration;
+        if (_burns.TryGetValue(enemy, out var running) && running != null) return;
         _burns[enemy] = StartCoroutine(BurnRoutine(enemy));
     }
 
     IEnumerator BurnRoutine(EnemyBase enemy)
     {
-        int ticks = Mathf.Max(1, Mathf.RoundToInt(_burnDuration / _burnTickInterval));
-        float tickRate = _burnRatePerSecond * _burnTickInterval; // 한 번에 10%
-        for (int i = 0; i < ticks; i++)
+        float tickRate = _burnRatePerSecond * _burnTickInterval; // 한 번에 5% (0.25초 × 초당 20%)
+        while (true)
         {
             yield return new WaitForSeconds(_burnTickInterval);
             if (enemy == null || enemy.IsDead || !enemy.gameObject.activeInHierarchy) break;
+            if (!_burnUntil.TryGetValue(enemy, out float until) || Time.time > until + 0.01f) break; // 시간이 다 됨
 
             int damage = Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn() * tickRate));
             enemy.DamageTaken(damage);
@@ -399,7 +516,9 @@ public class RabbitGunnerSkills : CharacterSkills
                 fx.transform.localScale = Vector3.one * 1.3f;
             }
         }
-        if (enemy != null) _burns.Remove(enemy);
+        // 파괴된 적이어도 목록에서는 지운다 (남은 기록이 쌓이지 않게)
+        _burns.Remove(enemy);
+        _burnUntil.Remove(enemy);
     }
 
     // ── 회피기 강화: 백스텝 산탄 · 탄피 폭탄 · 퀵 드로우 ─────
@@ -524,7 +643,7 @@ public class RabbitGunnerSkills : CharacterSkills
     }
 
     Vector2 MuzzleOf(SpriteRenderer gun) => gun != null
-        ? (Vector2)gun.transform.position + (Vector2)Player.Attack.transform.right * _muzzleOffset
+        ? (Vector2)gun.transform.position + (Vector2)Player.Attack.transform.right * (_isGatling ? _gatlingMuzzleOffset : _muzzleOffset)
         : (Vector2)transform.position;
 
     /// <param name="thickness">궤적 굵기 배율 (2 이상이면 총구 섬광도 크게)</param>
@@ -711,7 +830,7 @@ public class RabbitGunnerSkills : CharacterSkills
 
     // ── 특수기 ───────────────────────────────────────────────
     // 기본: 속사 / 강화: 오버드라이브(속사 + 처음 1초 무료), 탄창 비우기 일격, 포탑, 수류탄
-    public override bool CanUseSuper => _superStyle switch
+    public override bool CanUseSuper => !_isGatling && _superStyle switch // 개틀링 중에는 특수기 사용 불가
     {
         SuperStyle.Overdrive => true,                                // 탄이 없거나 재장전 중이어도 (처음 1초는 무료)
         SuperStyle.Turret or SuperStyle.Grenade => true,             // 총알과 상관없음
@@ -757,7 +876,7 @@ public class RabbitGunnerSkills : CharacterSkills
                 ReturnFx(ref _overdriveFx); // 무료 구간 끝 → 총구 빛 끄기
                 if (_bullets <= 0) break;
             }
-            Fire(false, free);
+            Fire(false, free, type: AttackType.Super); // 특수기 적중으로 알림
             yield return new WaitForSeconds(RapidInterval);
         }
 
@@ -882,6 +1001,10 @@ public class RabbitGunnerSkills : CharacterSkills
 
     // 바닥에 까는 범위 표시 그림 (반지름 _grenadeRadius에 맞춘 크기)
     SpriteRenderer MakeAreaSprite(string name, Sprite sprite, Vector2 pos, int sortingLayerId, int order, Color color)
+        => MakeAreaSprite(name, sprite, pos, sortingLayerId, order, color, _grenadeRadius);
+
+    // 바닥에 까는 범위 표시 그림 (반지름 radius에 맞춘 크기)
+    SpriteRenderer MakeAreaSprite(string name, Sprite sprite, Vector2 pos, int sortingLayerId, int order, Color color, float radius)
     {
         if (sprite == null) return null;
         var sr = new GameObject(name).AddComponent<SpriteRenderer>();
@@ -892,7 +1015,7 @@ public class RabbitGunnerSkills : CharacterSkills
         sr.color = color;
         sr.transform.position = pos;
         float size = Mathf.Max(0.01f, sprite.bounds.size.x);
-        sr.transform.localScale = Vector3.one * (_grenadeRadius * 2f / size);
+        sr.transform.localScale = Vector3.one * (radius * 2f / size);
         return sr;
     }
 
@@ -981,13 +1104,307 @@ public class RabbitGunnerSkills : CharacterSkills
         }
     }
 
-    // ── 필살기: 쌍권총 ───────────────────────────────────────
+    // ── 필살기 ───────────────────────────────────────────────
+    // 기본: 쌍권총 / 강화: 마무리 일제사격(쌍권총 + 끝날 때 재장전 탄 연사), 저격, 당근 개틀링, 당근 폭격
+
+    // 필살기 피해 배율 (당근 바주카 등 "필살기 데미지 증가" 아티팩트).
+    // 필살기가 직접 만드는 공격(저격·개틀링 탄·폭격·일제사격)에 곱한다. 쌍권총 동안의 기본기는 기본기라서 제외
+    float SpecialMul => 1f + Player.SpecialDamageBonus;
     public override IEnumerator SpecialRoutine()
     {
+        switch (_specialStyle)
+        {
+            case SpecialStyle.Sniper:
+                yield return SniperRoutine(); // 쏠 때까지 이동·다른 행동 불가 (PlayerController 쪽에서 돌림)
+                yield break;
+            case SpecialStyle.Gatling:
+                if (_gatlingRoutine != null) StopCoroutine(_gatlingRoutine);
+                _gatlingRoutine = StartCoroutine(GatlingRoutine());
+                yield break;
+            case SpecialStyle.Airstrike:
+                StartCoroutine(AirstrikeRoutine(Player.ClampToMap(Utils.GetMousePos())));
+                yield break;
+        }
+
         if (_dualRoutine != null) StopCoroutine(_dualRoutine);
         // 버프는 이 컴포넌트에서 따로 돌린다 (노드 이동으로 PlayerController의 코루틴이 멈춰도 10초가 지나면 끝나게)
         _dualRoutine = StartCoroutine(DualRoutine());
-        yield break;
+    }
+
+    // ── 필살기 강화: 마무리 일제사격 ─────────────────────────
+    // 쌍권총이 끝나는 순간 즉시 재장전하고, 그 탄을 모두 빠르게 쏟아붓는다.
+    // 구르기 장전처럼 소이탄(특수탄 장전)도 들어가고, 확장 탄창·유도탄·탄 회수 등 기본기 강화가 그대로 적용된다.
+    IEnumerator FinaleRoutine()
+    {
+        FinishReload();
+        if (_hasIncendiary)
+        {
+            _incendiaryRounds = Mathf.Min(_incendiaryCount, _bullets);
+            UpdateAmmoBar();
+        }
+        SoundManager.Instance.PlaySFXPitch("SFX/Gen_Reload", 0.8f);
+        FloatingTextManager.Instance.ShowItemEffect("일제사격!", new Color(1f, 0.85f, 0.35f), transform.position);
+        yield return new WaitForSeconds(0.15f);
+
+        while (_bullets > 0 && !Player.IsGameOver && !_isReloading)
+        {
+            Fire(false, rateScale: SpecialMul, type: AttackType.Special); // 필살기로 나가는 탄 → 필살기 피해 증가 적용, 필살기 적중으로 알림
+            yield return new WaitForSeconds(_finaleInterval);
+        }
+    }
+
+    // ── 필살기 강화: 저격 ────────────────────────────────────
+    SniperScopeUI _scopeUI;
+
+    // 화면이 어두워지고 조준경이 뜬다. 이동 불가, 최대 3초 안에 클릭한 커서 위치로 아주 강한 한 발 (시간이 다 되면 자동 발사)
+    IEnumerator SniperRoutine()
+    {
+        CancelCharge();
+        Player.IsAttacking = true;
+        Player.BeginEmpoweredAttack();
+        Player.SetMoveSpeedRate(0f);
+
+        _scopeUI = SniperScopeUI.Create();
+        SoundManager.Instance.PlaySFXPitch("SFX/Gen_Reload", 0.6f);        // 철컥 (볼트 당기는 소리)
+        SoundManager.Instance.PlaySFXPitch("SFX/Gen_ChargeStep", 0.7f, 0.6f);
+
+        // 필살기를 누를 때 이미 좌클릭을 누르고 있었다면, 한 번 뗐다가 다시 눌러야 쏜다
+        bool needRelease = Player.IsAttackKeyHeld;
+        float left = _sniperMaxTime;
+        while (left > 0f && !Player.IsGameOver)
+        {
+            left -= Time.deltaTime;
+            _scopeUI.SetTime(Mathf.Max(0f, left));
+            if (!Player.IsAttackKeyHeld) needRelease = false;
+            else if (!needRelease) break;
+            yield return null;
+        }
+
+        if (!Player.IsGameOver) FireSniper(Utils.GetMousePos());
+        CloseScope();
+        Player.SetMoveSpeedRate(1f);
+
+        yield return new WaitForSeconds(0.35f); // 쏜 뒤 잠깐 굳음 (반동)
+        Player.EndAttack();
+    }
+
+    void CloseScope()
+    {
+        if (_scopeUI != null) _scopeUI.Close();
+        _scopeUI = null;
+    }
+
+    void FireSniper(Vector2 point)
+    {
+        Vector2 muzzle = MuzzleOf(_gun);
+        Vector2 dir = point - muzzle;
+        dir = dir.sqrMagnitude > 0.0001f ? dir.normalized : (Vector2)Player.Attack.transform.right;
+        var shot = new Shot { rate = _damageRate * _sniperDamageRate * SpecialMul, type = AttackType.Special };
+
+        // 커서 위치의 아주 좁은 범위만
+        var hitEnemies = new HashSet<EnemyBase>();
+        var hitChests = new HashSet<ChestObject>();
+        foreach (var col in Physics2D.OverlapCircleAll(point, _sniperRadius))
+        {
+            if (col.TryGetComponent(out EnemyHitbox _))
+            {
+                var enemy = col.GetComponentInParent<EnemyBase>();
+                if (enemy == null || enemy.IsDead || !hitEnemies.Add(enemy)) continue;
+                HitEnemy(enemy, col, point, dir, shot);
+                continue;
+            }
+            var chest = col.GetComponentInParent<ChestObject>();
+            if (chest != null && chest.gameObject.activeInHierarchy && hitChests.Add(chest))
+                chest.TakeDamage(Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn() * shot.rate)));
+        }
+
+        // 굵고 하얀 탄도 + 큰 총구 섬광
+        ShowTracer(muzzle, point, 4f, new Color(1f, 0.97f, 0.9f, 1f), 3f);
+
+        // 맞은 자리에 강렬한 이펙트
+        VFXManager.Instance.Play("SpecialHit", point);
+        VFXManager.Instance.Play("GroundHitVFX", point);
+        VFXManager.Instance.Play("FlashVFX", point);
+        VFXManager.Instance.Play("SpringShockwave", point);
+        IngameManager.Instance.ShakeCamera(0.3f, 0.35f);
+        SoundManager.Instance.PlaySFXPitch("SFX/Gen_Gunshot", 0.4f);
+        SoundManager.Instance.PlaySFX("SFX/HeavyHit");
+        SoundManager.Instance.PlaySFX("SFX/AreaDamage", 0.6f);
+        if (_gun != null) StartCoroutine(RecoilRoutine(_gun.transform, _gunRestPos, 0.3f));
+    }
+
+    // ── 필살기 강화: 당근 개틀링 ─────────────────────────────
+    bool _isGatling;
+    Coroutine _gatlingRoutine;
+    bool _gatlingSpinning;    // 좌클릭을 누르고 있어서 돌고 있는 중
+    float _gatlingSpin;       // 돌린 시간 (예열)
+    float _gatlingFireTimer;
+    Sprite _gunOriginalSprite;
+
+    // 일정 시간 동안 개틀링을 든다: 총알 무제한, 특수기 사용 불가.
+    // 좌클릭을 꾹 누르면 1초 예열 후 연사 (돌리는 동안 이동속도 80% 감소)
+    IEnumerator GatlingRoutine()
+    {
+        CancelCharge();
+        _isGatling = true;
+        if (_gun != null)
+        {
+            if (_gunOriginalSprite == null) _gunOriginalSprite = _gun.sprite;
+            _gun.sprite = _gatlingSprite != null ? _gatlingSprite : _gunOriginalSprite;
+        }
+        SoundManager.Instance.PlaySFX("SFX/Gen_Buff");
+        SoundManager.Instance.PlaySFXPitch("SFX/Gen_Reload", 0.6f);
+        FloatingTextManager.Instance.ShowItemEffect("당근 개틀링!", new Color(1f, 0.6f, 0.25f), transform.position);
+
+        yield return new WaitForSeconds(_gatlingDuration);
+        _gatlingRoutine = null;
+        EndGatling(true);
+    }
+
+    void EndGatling(bool natural)
+    {
+        if (!_isGatling) return;
+        StopGatlingSpin(false);
+        _isGatling = false;
+        if (_gun != null && _gunOriginalSprite != null) _gun.sprite = _gunOriginalSprite;
+        if (natural) SoundManager.Instance.PlaySFX("SFX/Gen_BuffEnd");
+    }
+
+    void Update() => UpdateGatling();
+
+    void UpdateGatling()
+    {
+        if (!_isGatling) return;
+
+        bool held = Player.IsAttackKeyHeld && Player.IsControllable && !Player.IsGameOver;
+        if (!held)
+        {
+            if (_gatlingSpinning) StopGatlingSpin(true);
+            return;
+        }
+
+        // 누르기 시작 → 예열
+        if (!_gatlingSpinning)
+        {
+            _gatlingSpinning = true;
+            _gatlingSpin = 0f;
+            _gatlingFireTimer = 0f;
+            Player.SetMoveSpeedRate(_gatlingMoveRate);
+            SoundManager.Instance.PlaySFX("SFX/Gen_GatlingSpin");
+        }
+        _gatlingSpin += Time.deltaTime;
+
+        if (_gatlingSpin < _gatlingSpinUp)
+        {
+            // 예열 중: 총이 점점 세게 떨린다
+            if (_gun != null)
+            {
+                float shake = 0.02f * (_gatlingSpin / _gatlingSpinUp);
+                _gun.transform.localPosition = _gunRestPos + (Vector3)(UnityEngine.Random.insideUnitCircle * shake);
+            }
+            return;
+        }
+
+        // 예열 끝 → 연사 (총알을 쓰지 않음)
+        _gatlingFireTimer -= Time.deltaTime;
+        while (_gatlingFireTimer <= 0f)
+        {
+            Fire(false, free: true, spread: _gatlingSpread, rateScale: _gatlingDamageRate * SpecialMul, type: AttackType.Special);
+            _gatlingFireTimer += _gatlingInterval * FireRateScale;
+        }
+    }
+
+    // 좌클릭을 떼면 멈춤 (다시 누르면 처음부터 예열 → 빠른 연타로 예열을 건너뛸 수 없다)
+    void StopGatlingSpin(bool withSound)
+    {
+        if (!_gatlingSpinning) return;
+        bool wasSpunUp = _gatlingSpin >= 0.3f;
+        _gatlingSpinning = false;
+        _gatlingSpin = 0f;
+        _gatlingFireTimer = 0f;
+        Player.SetMoveSpeedRate(1f);
+        if (_gun != null) _gun.transform.localPosition = _gunRestPos;
+        if (withSound && wasSpunUp) SoundManager.Instance.PlaySFX("SFX/Gen_GatlingStop");
+    }
+
+    // ── 필살기 강화: 당근 폭격 ───────────────────────────────
+    // 커서 위치에 하늘색 표시가 생기고, 3초 동안 그 안 여기저기에 포탄이 떨어진다 (플레이어는 자유롭게 움직임)
+    IEnumerator AirstrikeRoutine(Vector2 center)
+    {
+        int layer = _gun != null ? _gun.sortingLayerID : 0;
+        var ring = MakeAreaSprite("AirstrikeRing", Resources.Load<Sprite>("UI/GrenadeRing"), center, layer, 2, GrenadeAreaColor(0.9f), _airstrikeRadius);
+        var fill = MakeAreaSprite("AirstrikeFill", _circleSprite, center, layer, 1, GrenadeAreaColor(0.1f), _airstrikeRadius);
+
+        FloatingTextManager.Instance.ShowItemEffect("폭격 요청!", new Color(0.55f, 0.85f, 1f), transform.position);
+        SoundManager.Instance.PlaySFXPitch("SFX/Gen_Buff", 0.8f);
+
+        float t = 0f, next = 0.3f; // 표시가 뜨고 잠깐 뒤부터 떨어진다
+        while (t < _airstrikeDuration)
+        {
+            t += Time.deltaTime;
+            if (ring != null) ring.transform.Rotate(0f, 0f, -60f * Time.deltaTime);
+            if (t >= next)
+            {
+                next += _airstrikeInterval;
+                Vector2 p = center + UnityEngine.Random.insideUnitCircle * (_airstrikeRadius - _airstrikeBlastRadius * 0.5f);
+                StartCoroutine(ShellRoutine(p, layer));
+            }
+            yield return null;
+        }
+        yield return new WaitForSeconds(0.4f); // 마지막 포탄이 떨어질 때까지
+        if (ring != null) Destroy(ring.gameObject);
+        if (fill != null) Destroy(fill.gameObject);
+    }
+
+    // 포탄 하나: 떨어질 자리에 그림자 → 위에서 빠르게 떨어져서 펑
+    IEnumerator ShellRoutine(Vector2 p, int layer)
+    {
+        var shadow = MakeAreaSprite("ShellShadow", _circleSprite, p, layer, 1, new Color(0.1f, 0.15f, 0.3f, 0.35f), _airstrikeBlastRadius * 0.5f);
+        Vector3 shadowFull = shadow != null ? shadow.transform.localScale : Vector3.zero;
+
+        var shell = new GameObject("Shell").AddComponent<SpriteRenderer>();
+        shell.sprite = _shellSprite;
+        if (_gun != null) shell.sharedMaterial = _gun.sharedMaterial;
+        shell.sortingLayerID = layer;
+        shell.sortingOrder = 8;
+
+        const float fallTime = 0.35f, height = 7f;
+        float t = 0f;
+        while (t < fallTime)
+        {
+            t += Time.deltaTime;
+            float k = Mathf.Clamp01(t / fallTime);
+            shell.transform.position = p + Vector2.up * (height * (1f - k * k)); // 점점 빨라지며 떨어짐
+            if (shadow != null) shadow.transform.localScale = shadowFull * Mathf.Lerp(0.3f, 1f, k); // 떨어질수록 그림자가 커진다
+            yield return null;
+        }
+        Destroy(shell.gameObject);
+        if (shadow != null) Destroy(shadow.gameObject);
+
+        // 펑
+        VFXManager.Instance.Play("GroundHitVFX", p);
+        SoundManager.Instance.PlaySFX("SFX/AreaDamage", 0.35f);
+        IngameManager.Instance.ShakeCamera(0.08f, 0.06f);
+
+        var hitEnemies = new HashSet<EnemyBase>();
+        var hitChests = new HashSet<ChestObject>();
+        foreach (var col in Physics2D.OverlapCircleAll(p, _airstrikeBlastRadius))
+        {
+            if (col.TryGetComponent(out EnemyHitbox _))
+            {
+                var enemy = col.GetComponentInParent<EnemyBase>();
+                if (enemy == null || enemy.IsDead || !hitEnemies.Add(enemy)) continue;
+                int damage = Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn(out bool isCrit) * _airstrikeDamageRate * SpecialMul));
+                enemy.DamageTaken(damage);
+                IngameManager.Instance.Flash(enemy.CharSprite, 0.05f);
+                DamageTextManager.Instance.Show(damage, isCrit, enemy.transform.position);
+                Player.NotifyAttackHit(enemy, AttackType.Special);
+                continue;
+            }
+            var chest = col.GetComponentInParent<ChestObject>();
+            if (chest != null && chest.gameObject.activeInHierarchy && hitChests.Add(chest))
+                chest.TakeDamage(Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn() * _airstrikeDamageRate * SpecialMul)));
+        }
     }
 
     IEnumerator DualRoutine()
@@ -1021,7 +1438,11 @@ public class RabbitGunnerSkills : CharacterSkills
         UpdateAmmoBar();
 
         if (natural && wasDual)
+        {
             SoundManager.Instance.PlaySFX("SFX/Gen_BuffEnd"); // 힘이 빠지는 소리
+            // 마무리 일제사격: 끝나는 순간 즉시 재장전하고 모두 쏜다
+            if (_specialStyle == SpecialStyle.Finale) StartCoroutine(FinaleRoutine());
+        }
     }
 
     // ── 상태 정리 ────────────────────────────────────────────
@@ -1029,6 +1450,9 @@ public class RabbitGunnerSkills : CharacterSkills
     {
         CancelCharge();
         CleanupSuper();
+        CloseScope();
+        StopGatlingSpin(false);
+        FinishReload(); // 다음 노드는 탄창을 가득 채운 채로 시작 (재장전 중이었어도 바로 끝냄)
     }
 
     // 노드 이동·재시작으로 특수기가 도중에 끊겼을 때 남는 것 정리 (빛, 감속, 포탑)
@@ -1045,6 +1469,10 @@ public class RabbitGunnerSkills : CharacterSkills
     {
         CancelCharge();
         CleanupSuper();
+        CloseScope();
+        if (_gatlingRoutine != null) StopCoroutine(_gatlingRoutine);
+        _gatlingRoutine = null;
+        EndGatling(false);
         if (_dualRoutine != null) StopCoroutine(_dualRoutine);
         EndDual(false);
         FinishReload();

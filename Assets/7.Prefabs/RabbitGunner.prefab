@@ -6956,7 +6956,8 @@ MonoBehaviour:
   _extendedMagazineSize: 10
   _extendedReloadTime: 2.5
   _refundCritBonus: 10
-  _precisionBonus: 0.3
+  _homingSpeed: 20
+  _homingTurnRate: 900
   _precisionRadiusRate: 0.4
   _chargeStartDelay: 0.2
   _chargeTime: 1
@@ -6965,7 +6966,7 @@ MonoBehaviour:
   _chargeBulletCost: 3
   _incendiaryCount: 3
   _burnDuration: 2
-  _burnTickInterval: 0.5
+  _burnTickInterval: 0.25
   _burnRatePerSecond: 0.2
   _pelletCount: 5
   _pelletSpread: 40
@@ -6983,12 +6984,31 @@ MonoBehaviour:
   _turretInterval: 0.4
   _turretDamageRate: 0.5
   _turretSprite: {fileID: 21300000, guid: 8efc0a7066012dc48b13094737d3776f, type: 3}
+  _turretSpawnOffset: {x: 0, y: -0.35}
   _grenadeFlightTime: 0.4
   _grenadeFuse: 1
   _grenadeRadius: 2
   _grenadeDamageRate: 5
   _grenadeSprite: {fileID: 21300000, guid: 84b8db0bdb4773c4eb3963eccefed96a, type: 3}
   _circleSprite: {fileID: -2413806693520163455, guid: a86470a33a6bf42c4b3595704624658b, type: 3}
+  _finaleInterval: 0.07
+  _sniperMaxTime: 3
+  _sniperDamageRate: 30
+  _sniperRadius: 0.35
+  _gatlingDuration: 8
+  _gatlingSpinUp: 1
+  _gatlingInterval: 0.065
+  _gatlingDamageRate: 0.4
+  _gatlingMoveRate: 0.2
+  _gatlingSpread: 5
+  _gatlingMuzzleOffset: 0.6
+  _gatlingSprite: {fileID: 21300000, guid: e36a946005b651a4d8867d1cc282ff52, type: 3}
+  _airstrikeDuration: 3
+  _airstrikeRadius: 3
+  _airstrikeInterval: 0.25
+  _airstrikeBlastRadius: 1.1
+  _airstrikeDamageRate: 1.2
+  _shellSprite: {fileID: 21300000, guid: eec4e01f3e6a67840b5ad61c27bf00a0, type: 3}
   _gun: {fileID: 4449986830421543831}
   _offhandGun: {fileID: 4870689426440739503}
   _ammoText: {fileID: 5448141399664997405}

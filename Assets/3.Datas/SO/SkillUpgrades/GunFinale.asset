@@ -10,12 +10,12 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: bf5f2c51ee724450a15eea93d0479099, type: 3}
-  m_Name: GunPrecision
+  m_Name: GunFinale
   m_EditorClassIdentifier: Assembly-CSharp::SkillUpgradeSO
-  skill: 0
-  type: 19
-  upgradeName: "\uC815\uBC00 \uC0AC\uACA9"
-  description: "\uC801\uC758 \uAC00\uC6B4\uB370\uB97C \uC815\uD655\uD788 \uB9DE\uD788\uBA74
-    \uB354 \uC544\uD515\uB2C8\uB2E4.\n\uAC00\uC6B4\uB370 \uBA85\uC911 \uC2DC \uD53C\uD574
-    +30%"
-  icon: {fileID: 21300000, guid: c978b4de62672c44989c6c44144a33cd, type: 3}
+  skill: 3
+  type: 30
+  upgradeName: "\uB9C8\uBB34\uB9AC \uC77C\uC81C\uC0AC\uACA9"
+  description: "\uC30D\uAD8C\uCD1D\uC774 \uB05D\uB098\uB294 \uC21C\uAC04 \uC989\uC2DC
+    \uC7AC\uC7A5\uC804\uD558\uACE0\n\uADF8 \uD0C4\uC744 \uBAA8\uB450 \uBE60\uB974\uAC8C
+    \uC3E9\uB2C8\uB2E4."
+  icon: {fileID: 21300000, guid: 64ef33229c29e964a96bb3e32467fe68, type: 3}

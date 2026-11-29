@@ -27,6 +27,13 @@ public abstract class CharacterSkills : MonoBehaviour
     /// </summary>
     public virtual bool KeepAimingWhileAttacking => false;
 
+    /// <summary>
+    /// 칼끝 일격(아티팩트)을 이 캐릭터만의 방식으로 판정할지.
+    /// null이면 기본 방식(공격 범위 바깥쪽으로 맞혔는지), true/false면 그 결과를 쓴다.
+    /// 총잡이: 지금 맞히는 탄이 "정밀 사격"(커서가 적 피격 원 가운데)인지
+    /// </summary>
+    public virtual bool? IsTipHit => null;
+
     // ── 기본기 ──
     /// <summary>지금 기본기를 쓸 수 있는지 (총잡이: 총알이 있고 재장전 중이 아닐 때)</summary>
     public virtual bool CanUseBasic => true;

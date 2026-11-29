@@ -1,0 +1,21 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bf5f2c51ee724450a15eea93d0479099, type: 3}
+  m_Name: GunSniper
+  m_EditorClassIdentifier: Assembly-CSharp::SkillUpgradeSO
+  skill: 3
+  type: 31
+  upgradeName: "\uC800\uACA9"
+  description: "\uD654\uBA74\uC774 \uC5B4\uB450\uC6CC\uC9C0\uACE0 3\uCD08 \uC548\uC5D0
+    \uCEE4\uC11C \uC704\uCE58\uB85C\n\uC544\uC8FC \uAC15\uD55C \uD55C \uBC1C\uC744
+    \uC3E9\uB2C8\uB2E4. (3000%, \uC774\uB3D9 \uBD88\uAC00)"
+  icon: {fileID: 21300000, guid: bf83f5ad2136dde45b19f9e9bed34461, type: 3}

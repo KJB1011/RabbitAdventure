@@ -33,6 +33,24 @@ public class SpecialSkillEffect : MonoBehaviour
     static readonly Vector2 BottomDir = new Vector2(3f, -1f).normalized;
 
     Texture2D _screenshot;
+
+    /// <summary>씬에 하나 있는 필살기 연출 캔버스 (꺼져 있어도 찾을 수 있게 시작할 때 기억해 둔다)</summary>
+    public static SpecialSkillEffect Instance { get; private set; }
+
+    // 어떤 캐릭터로 시작하든 연출 캔버스는 처음엔 꺼져 있어야 한다.
+    // (예전에는 토끼 검사가 생성될 때만 꺼서, 총잡이로 시작하면 캔버스가 화면을 가렸다)
+    void Awake()
+    {
+        Instance = this;
+        gameObject.SetActive(false);
+    }
+
+    void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
+        if (_screenshot != null) Destroy(_screenshot); // 연출 도중 씬을 떠나면 스크린샷이 남지 않게
+    }
+
     public void Close()
     {
         gameObject.SetActive(false);
@@ -52,7 +70,9 @@ public class SpecialSkillEffect : MonoBehaviour
         // 베는 순간: 묵직한 칼소리 + 날카로운 한 번 베기 소리를 겹쳐서 재생
         SoundManager.Instance.PlaySFX("SFX/Player_StrongSword");
         SoundManager.Instance.PlaySFX("SFX/Player_SwordOneSlash");
-        Time.timeScale = 0f; // 연출동안 잠깐 게임 멈춰놓기
+        // 멀티플레이를 고려해 게임 시간은 멈추지 않는다.
+        // 찍어 둔 화면(스크린샷)을 덮어씌우므로 쓴 사람 눈에는 멈춘 것처럼 보이고, 뒤에서 게임은 계속 진행된다
+        // (쓴 사람은 RabbitSwordSkills에서 연출이 끝날 때까지 무적)
 
         // 칼로 베듯 선이 지나간 뒤
         yield return SlashRoutine();
@@ -71,7 +91,6 @@ public class SpecialSkillEffect : MonoBehaviour
 
         // 갈라진 화면을 밖으로 밀어내는 연출
         SoundManager.Instance.PlaySFX("SFX/GlassBreaking");
-        Time.timeScale = 1f;
 
         // ③ 갈라지는 경계선에서 유리 파편이 사방으로 튄다
         StopEmitting(_lineGlitter);
@@ -110,7 +129,7 @@ public class SpecialSkillEffect : MonoBehaviour
     }
 
     // ── 베기 선 ───────────────────────────────────────────────
-    // timeScale = 0 상태에서 진행되므로 unscaledDeltaTime으로 직접 시간을 잰다
+    // 연출은 게임 속도와 상관없이 일정하게 보이도록 unscaledDeltaTime으로 시간을 잰다
     IEnumerator SlashRoutine()
     {
         if (_slashLine == null) yield break;
@@ -227,10 +246,4 @@ public class SpecialSkillEffect : MonoBehaviour
         if (ps == null) return;
         ps.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
     }
-
-    void OnDestroy()
-    {
-        if (_screenshot != null)
-            Destroy(_screenshot);
-    }
-}
+}

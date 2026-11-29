@@ -605,23 +605,31 @@ public class IngameManager : MonoBehaviour
         sr.SetPropertyBlock(_flashBlock);
     }
 
-    int _hitStopCount; // 지금 진행 중인 히트스톱 수 (여러 적이 조금씩 다른 순간에 맞아도 꼬이지 않게)
+    // ── 히트스톱 ─────────────────────────────────────────────
+    // 멀티플레이를 고려해 게임 전체의 시간(Time.timeScale)은 멈추지 않는다.
+    // 대신 "맞은 적"과 "때린 플레이어"의 애니메이션만 잠깐 멈춰서 손맛을 낸다 (이동·탄막·피해는 계속 진행).
+
+    int _hitStopFxCount; // 지금 진행 중인 히트스톱 수 (소리·흔들림은 처음 하나만)
+
+    // 애니메이터별로 몇 개의 히트스톱이 걸려 있는지 + 멈추기 전 속도 (여러 번 겹쳐도 마지막이 끝날 때 원래대로)
+    readonly Dictionary<Animator, (int count, float speed)> _frozenAnimators = new();
 
     /// <param name="duration">멈추는 시간 (초)</param>
     /// <param name="delay">멈추기 시작할 때까지 기다리는 시간 (초). 칼 이펙트가 적을 지나가는 순간에 맞추기 위함</param>
     /// <param name="sfxPath">멈추는 순간 재생할 타격음 (없으면 null)</param>
-    public void HitStop(float duration, float delay = 0f, string sfxPath = null)
+    /// <param name="freeze">잠깐 멈출 애니메이터들 (맞은 적, 때린 플레이어)</param>
+    public void HitStop(float duration, float delay = 0f, string sfxPath = null, params Animator[] freeze)
     {
-        StartCoroutine(CoHitStop(duration, delay, sfxPath));
+        StartCoroutine(CoHitStop(duration, delay, sfxPath, freeze));
     }
-    IEnumerator CoHitStop(float duration, float delay, string sfxPath)
-    {
-        // 실제 시간으로 기다린다 → 그 사이 다른 적의 히트스톱이 먼저 걸려도 예정대로 이어서 멈춘다
-        if (delay > 0f)
-            yield return new WaitForSecondsRealtime(delay);
 
-        _hitStopCount++;
-        if (_hitStopCount == 1)
+    IEnumerator CoHitStop(float duration, float delay, string sfxPath, Animator[] freeze)
+    {
+        if (delay > 0f)
+            yield return new WaitForSeconds(delay);
+
+        _hitStopFxCount++;
+        if (_hitStopFxCount == 1)
         {
             // 소리와 화면 흔들림은 멈춤이 처음 시작될 때 한 번만 (여러 적이 맞아도 겹치지 않게)
             if (!string.IsNullOrEmpty(sfxPath))
@@ -629,13 +637,38 @@ public class IngameManager : MonoBehaviour
             ShakeCamera();
         }
 
-        Time.timeScale = 0;
-        yield return new WaitForSecondsRealtime(duration);
+        if (freeze != null)
+            foreach (var anim in freeze) FreezeAnimator(anim);
 
-        // 다른 적의 히트스톱이 아직 진행 중이면 그쪽이 끝날 때 재개한다
-        _hitStopCount--;
-        if (_hitStopCount == 0)
-            Time.timeScale = 1;
+        yield return new WaitForSeconds(duration);
+
+        if (freeze != null)
+            foreach (var anim in freeze) UnfreezeAnimator(anim);
+        _hitStopFxCount--;
+    }
+
+    void FreezeAnimator(Animator anim)
+    {
+        if (anim == null) return;
+        if (_frozenAnimators.TryGetValue(anim, out var entry))
+            _frozenAnimators[anim] = (entry.count + 1, entry.speed);
+        else
+        {
+            _frozenAnimators[anim] = (1, anim.speed);
+            anim.speed = 0f;
+        }
+    }
+
+    void UnfreezeAnimator(Animator anim)
+    {
+        if (anim == null || !_frozenAnimators.TryGetValue(anim, out var entry)) return;
+        if (entry.count > 1)
+        {
+            _frozenAnimators[anim] = (entry.count - 1, entry.speed);
+            return;
+        }
+        _frozenAnimators.Remove(anim);
+        anim.speed = entry.speed;
     }
     // ── 화면 흔들림 ───────────────────────────────────────────
     public const string CamShakeId = "CamShake"; // 흔들림 트윈만 골라서 찾고 정리하기 위한 이름표

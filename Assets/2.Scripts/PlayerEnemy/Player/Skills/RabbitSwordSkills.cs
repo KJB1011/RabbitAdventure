@@ -18,6 +18,7 @@ public class RabbitSwordSkills : CharacterSkills
     [Header("필살기")]
     [SerializeField] float _specialDamageMultiplier = 30f;
     [SerializeField] float _specialInvincibleDelay = 1.5f;   // 차징 시간 (이후 연출 동안 무적)
+    [SerializeField] float _afterEffectInvincibleTime = 0.5f; // 연출이 끝나고 화면이 걷힌 뒤 추가 무적
 
     PlayerSkillUpgrades _upgrades;
     SpecialSkillEffect _specialSkillEffect;
@@ -30,10 +31,12 @@ public class RabbitSwordSkills : CharacterSkills
     }
 
     // 필살기 연출 캔버스는 씬에 있으므로 생성된 뒤에 찾는다
+    // (캔버스는 시작할 때 스스로 꺼지므로, 꺼진 오브젝트도 찾을 수 있는 방법으로 찾는다)
     public override void OnInit()
     {
-        var go = GameObject.FindWithTag("SpecialEffect");
-        if (go != null) _specialSkillEffect = go.GetComponent<SpecialSkillEffect>();
+        _specialSkillEffect = SpecialSkillEffect.Instance;
+        if (_specialSkillEffect == null)
+            _specialSkillEffect = FindAnyObjectByType<SpecialSkillEffect>(FindObjectsInactive.Include);
         if (_specialSkillEffect != null) _specialSkillEffect.Close();
     }
 
@@ -53,7 +56,7 @@ public class RabbitSwordSkills : CharacterSkills
 
         Player.IsAttacking = true;
         Player.BeginEmpoweredAttack();
-        Player.PlayAnim("isSuper");
+        Player.SuperWindup(); // 칼을 잡고 준비 자세 → 베는 순간까지 기다림
 
         // 누른 순간부터 이펙트가 나가기 전까지 이동속도 감소
         Player.SetMoveSpeedRate(Player.SuperChargeSpeedRate);
@@ -73,6 +76,7 @@ public class RabbitSwordSkills : CharacterSkills
 
         Player.SetDamageMultiplier(_superDamageRate);
         bool attackDone = false;
+        Player.SuperSwing(); // 베는 순간 휘두르기
         Player.Attack.SuperAttackStart(() => attackDone = true);
         yield return new WaitUntil(() => attackDone);
         Player.SetDamageMultiplier(1f);
@@ -114,6 +118,8 @@ public class RabbitSwordSkills : CharacterSkills
             DealSpecialDamage();
         }
 
+        // 게임 시간을 멈추지 않으므로 연출 뒤에서 적 탄환이 다가와 있을 수 있다 → 화면이 걷힌 뒤 잠깐 더 무적
+        Player.StartInvincible(_afterEffectInvincibleTime);
         Player.PopInvincible();
         Player.EndAttack();
     }

@@ -38,6 +38,17 @@ public abstract class EnemyBase : MonoBehaviour
 
     public bool IsDead { get; protected set; }
     public SpriteRenderer CharSprite { get => _enemySprite; }
+    /// <summary>적 그림의 애니메이터 (히트스톱 때 이 적의 동작만 잠깐 멈추는 데 사용, 없으면 null)</summary>
+    public Animator Anim
+    {
+        get
+        {
+            if (!_animSearched) { _anim = GetComponentInChildren<Animator>(true); _animSearched = true; }
+            return _anim;
+        }
+    }
+    Animator _anim;
+    bool _animSearched;
 
     /// <summary>이 적 전용 HP바 지정 (적이 여러 마리 나올 때 각자 다른 바를 쓰게)</summary>
     public void BindHPBar(UIHPBar bar) => _hpBar = bar;
@@ -170,4 +181,4 @@ public abstract class EnemyBase : MonoBehaviour
 
         gameObject.SetActive(false);
     }
-}
+}

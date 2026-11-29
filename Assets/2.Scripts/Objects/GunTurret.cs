@@ -83,53 +83,87 @@ public class GunTurret : MonoBehaviour
 }
 
 /// <summary>
-/// 포탑이 쏘는 유도탄. 꼬리(TrailRenderer)를 남기며 목표 쪽으로 휘어 날아가고, 닿은 적에게 피해를 준다.
+/// 유도탄 (포탑 특수기, 총잡이 기본기 강화). 꼬리(TrailRenderer)를 남기며 목표 쪽으로 휘어 날아가고, 닿은 적에게 피해를 준다.
 /// 목표가 먼저 죽으면 가장 가까운 다른 적을 다시 노린다.
 /// </summary>
 public class HomingMissile : MonoBehaviour
 {
-    const float Speed = 9f;
-    const float TurnRate = 540f;   // 초당 회전 각도
+    /// <summary>유도탄의 속도·색 (포탑용 기본값 / 총잡이 기본기 유도탄은 더 빠르고 하늘색)</summary>
+    public struct Style
+    {
+        public float speed;          // 초당 이동 거리
+        public float turnRate;       // 초당 꺾을 수 있는 각도
+        public float lifeTime;       // 아무것도 못 맞히면 사라지는 시간
+        public float trailTime;
+        public float trailWidth;
+        public Color bodyColor;
+        public Color trailHead;      // 꼬리 앞쪽 색
+        public Color trailTail;      // 꼬리 끝 색
+
+        public static Style Turret => new Style
+        {
+            speed = 9f, turnRate = 540f, lifeTime = 3f, trailTime = 0.25f, trailWidth = 0.12f,
+            bodyColor = new Color(1f, 0.7f, 0.35f),
+            trailHead = new Color(1f, 0.85f, 0.4f), trailTail = new Color(1f, 0.4f, 0.15f),
+        };
+    }
+
+    /// <summary>
+    /// 적에게 맞았을 때 직접 처리하고 싶을 때 (총잡이 기본기: 소이탄·퀵 드로우·칼끝 일격 등을 그대로 적용)
+    /// (맞은 적, 맞은 콜라이더, 맞은 위치, 날아가던 방향)
+    /// </summary>
+    public delegate void HitHandler(EnemyBase enemy, Collider2D col, Vector2 point, Vector2 dir);
+
     const float HitRadius = 0.2f;
-    const float LifeTime = 3f;
 
     EnemyBase _target;
     PlayerController _owner;
     float _damageRate, _life;
     Vector2 _dir;
     bool _done;
+    Style _style;
+    HitHandler _onHit;
     SpriteRenderer _sprite;
     TrailRenderer _trail;
 
     public static void Launch(Vector2 pos, Vector2 dir, EnemyBase target, PlayerController owner, float damageRate,
                               Sprite sprite, Material material, int sortingLayerId)
+        => Launch(pos, dir, target, owner, damageRate, sprite, material, sortingLayerId, Style.Turret, null);
+
+    /// <param name="target">처음 노릴 적 (null이면 쏜 방향으로 곧게 날아가다가 근처 적을 찾는다)</param>
+    /// <param name="onHit">null이면 기본 처리 (damageRate만큼 피해, 특수기 적중으로 알림)</param>
+    public static void Launch(Vector2 pos, Vector2 dir, EnemyBase target, PlayerController owner, float damageRate,
+                              Sprite sprite, Material material, int sortingLayerId, Style style, HitHandler onHit)
     {
         var go = new GameObject("HomingMissile");
         go.transform.position = pos;
+        go.transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg);
         var m = go.AddComponent<HomingMissile>();
         m._target = target;
         m._owner = owner;
         m._damageRate = damageRate;
         m._dir = dir.normalized;
-        m._life = LifeTime;
+        m._style = style;
+        m._life = style.lifeTime;
+        m._onHit = onHit;
 
         m._sprite = go.AddComponent<SpriteRenderer>();
         m._sprite.sprite = sprite;
         if (material != null) m._sprite.sharedMaterial = material;
         m._sprite.sortingLayerID = sortingLayerId;
         m._sprite.sortingOrder = 7;
-        m._sprite.color = new Color(1f, 0.7f, 0.35f);
+        m._sprite.color = style.bodyColor;
 
-        // 꼬리: 노랑 → 주황으로 옅어지며 가늘어진다
+        // 꼬리: 앞쪽 색 → 끝 색으로 옅어지며 가늘어진다
         m._trail = go.AddComponent<TrailRenderer>();
         if (material != null) m._trail.sharedMaterial = material;
         m._trail.sortingLayerID = sortingLayerId;
         m._trail.sortingOrder = 6;
-        m._trail.time = 0.25f;
+        m._trail.time = style.trailTime;
         m._trail.minVertexDistance = 0.05f;
-        m._trail.widthCurve = AnimationCurve.Linear(0f, 0.12f, 1f, 0f);
+        m._trail.widthCurve = AnimationCurve.Linear(0f, style.trailWidth, 1f, 0f);
         var g = new Gradient();
-        g.SetKeys(new[] { new GradientColorKey(new Color(1f, 0.85f, 0.4f), 0f), new GradientColorKey(new Color(1f, 0.4f, 0.15f), 1f) },
+        g.SetKeys(new[] { new GradientColorKey(style.trailHead, 0f), new GradientColorKey(style.trailTail, 1f) },
                   new[] { new GradientAlphaKey(0.9f, 0f), new GradientAlphaKey(0f, 1f) });
         m._trail.colorGradient = g;
     }
@@ -156,43 +190,69 @@ public class HomingMissile : MonoBehaviour
         if (_life <= 0f) { Finish(); return; }
 
         // 목표가 죽었으면 다른 적으로
-        if (_target == null || _target.IsDead || !_target.gameObject.activeInHierarchy)
+        if (_target != null && (_target.IsDead || !_target.gameObject.activeInHierarchy))
             _target = FindNearestEnemy(transform.position);
 
-        // 목표 쪽으로 조금씩 꺾는다
+        // 목표 쪽으로 조금씩 꺾는다 (목표가 없으면 곧게)
         if (_target != null)
         {
             Vector2 want = ((Vector2)_target.transform.position - (Vector2)transform.position).normalized;
             float angle = Vector2.SignedAngle(_dir, want);
-            float step = Mathf.Clamp(angle, -TurnRate * Time.deltaTime, TurnRate * Time.deltaTime);
-            _dir = Quaternion.Euler(0f, 0f, step) * _dir;
+            float maxStep = _style.turnRate * Time.deltaTime;
+            _dir = Quaternion.Euler(0f, 0f, Mathf.Clamp(angle, -maxStep, maxStep)) * _dir;
         }
 
-        transform.position += (Vector3)(_dir * Speed * Time.deltaTime);
-        transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(_dir.y, _dir.x) * Mathf.Rad2Deg);
-
-        // 적의 몸(EnemyHitbox)에 닿으면 터진다 (목표가 아니어도 맞은 적에게)
-        foreach (var col in Physics2D.OverlapCircleAll(transform.position, HitRadius))
+        // 빠른 탄이 얇은 적을 건너뛰지 않게, 이번 프레임 이동 거리를 짧게 나눠 판정한다
+        float move = _style.speed * Time.deltaTime;
+        int steps = Mathf.Max(1, Mathf.CeilToInt(move / HitRadius));
+        for (int i = 0; i < steps; i++)
         {
-            if (!col.TryGetComponent(out EnemyHitbox _)) continue;
-            var enemy = col.GetComponentInParent<EnemyBase>();
-            if (enemy == null || enemy.IsDead) continue;
-            Hit(enemy);
-            return;
+            transform.position += (Vector3)(_dir * (move / steps));
+            if (CheckHit()) return;
         }
+        transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(_dir.y, _dir.x) * Mathf.Rad2Deg);
     }
 
-    void Hit(EnemyBase enemy)
+    // 적의 몸(EnemyHitbox)이나 상자에 닿으면 터진다 (목표가 아니어도 맞은 대상에게)
+    bool CheckHit()
     {
-        if (_owner != null)
+        foreach (var col in Physics2D.OverlapCircleAll(transform.position, HitRadius))
         {
-            int damage = Mathf.Max(1, Mathf.RoundToInt(_owner.DamageReturn(out bool isCrit) * _damageRate));
-            enemy.DamageTaken(damage);
-            IngameManager.Instance.Flash(enemy.CharSprite, 0.05f);
-            DamageTextManager.Instance.Show(damage, isCrit, enemy.transform.position);
-            _owner.NotifyAttackHit(enemy, AttackType.Super);
+            if (col.TryGetComponent(out EnemyHitbox _))
+            {
+                var enemy = col.GetComponentInParent<EnemyBase>();
+                if (enemy == null || enemy.IsDead) continue;
+                Hit(enemy, col);
+                return true;
+            }
+            var chest = col.GetComponentInParent<ChestObject>();
+            if (chest != null && chest.gameObject.activeInHierarchy)
+            {
+                if (_owner != null) chest.TakeDamage(Mathf.Max(1, Mathf.RoundToInt(_owner.DamageReturn() * _damageRate)));
+                VFXManager.Instance.Play("HitSpark", transform.position, Quaternion.LookRotation(_dir, Vector3.back));
+                Finish();
+                return true;
+            }
         }
-        VFXManager.Instance.Play("HitSpark", transform.position, Quaternion.LookRotation(_dir, Vector3.back));
+        return false;
+    }
+
+    void Hit(EnemyBase enemy, Collider2D col)
+    {
+        if (_onHit != null)
+            _onHit(enemy, col, transform.position, _dir); // 피해·이펙트는 쏜 쪽에서
+        else
+        {
+            if (_owner != null)
+            {
+                int damage = Mathf.Max(1, Mathf.RoundToInt(_owner.DamageReturn(out bool isCrit) * _damageRate));
+                enemy.DamageTaken(damage);
+                IngameManager.Instance.Flash(enemy.CharSprite, 0.05f);
+                DamageTextManager.Instance.Show(damage, isCrit, enemy.transform.position);
+                _owner.NotifyAttackHit(enemy, AttackType.Super);
+            }
+            VFXManager.Instance.Play("HitSpark", transform.position, Quaternion.LookRotation(_dir, Vector3.back));
+        }
         Finish();
     }
 

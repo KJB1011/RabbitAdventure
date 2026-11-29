@@ -17340,7 +17340,7 @@ MonoBehaviour:
     - {fileID: 11400000, guid: 8499689be7f64207974e2c614f19e687, type: 2}
     - {fileID: 11400000, guid: b7f528ea95384a639b81f1d0216a87d0, type: 2}
     - {fileID: 11400000, guid: f93d540733854a0c8f8743ab5cb0e019, type: 2}
-    - {fileID: 11400000, guid: f5bf1f621c1e5214a84d9caf372b5074, type: 2}
+    - {fileID: 11400000, guid: 48126480a99c82b4dba2cbad68c9129f, type: 2}
   - characterId: 
     skill: 2
     required: 10
@@ -17381,6 +17381,14 @@ MonoBehaviour:
     - {fileID: 11400000, guid: 5838de9f03ae2f94dbba8f350647ec15, type: 2}
     - {fileID: 11400000, guid: 9b65408f142fd564c83b4126986773ff, type: 2}
     - {fileID: 11400000, guid: 4171e6aba6c3dbf4fb55cebd36ea8b00, type: 2}
+  - characterId: rabbit_gunner
+    skill: 3
+    required: 5
+    upgrades:
+    - {fileID: 11400000, guid: b0cac6f1aa40c464c8aa739b4a496326, type: 2}
+    - {fileID: 11400000, guid: cd376440550f2b94ca33679f08497f77, type: 2}
+    - {fileID: 11400000, guid: 5da70a1efa21b94459ecc981a50f610d, type: 2}
+    - {fileID: 11400000, guid: 95efb5eeaa87e0c498d642f3180fccda, type: 2}
   _purchaseFillRatio: 1
   _choiceTitleFormat: "{0} \uAC15\uD654\uB97C \uD558\uB098 \uC120\uD0DD\uD558\uC138\uC694"
   _choiceCount: 3

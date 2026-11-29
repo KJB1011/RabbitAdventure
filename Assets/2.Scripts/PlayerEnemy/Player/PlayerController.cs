@@ -390,6 +390,11 @@ public class PlayerController : MonoBehaviour
         // 진행 중인 스킬 강제 중단 + 상태 초기화
         StopAllCoroutines(); // 특수기, 대쉬 등 모든 코루틴 중단
         _playerAttack.ForceStop();
+
+        // 특수기 준비 자세에서 붙잡혀 있었다면 풀고 기본 자세로
+        bool wasHoldingSuper = _superHolding;
+        StopSuperHold();
+        if (wasHoldingSuper) _animController.Play("Idle", 0, 0f);
         _upgrades.OnNodeMove(); // 강화 쪽 코루틴·버프도 정리
         _skills.OnNodeMove();
 
@@ -400,6 +405,9 @@ public class PlayerController : MonoBehaviour
         _trailRenderer.enabled = false;
         SetFlash(0f);
         _moveSpeedRate = 1f; // 특수기 차징 중에 끊겼을 수 있으므로 원래대로
+
+        // 다음 노드는 모든 스킬을 바로 쓸 수 있는 상태로 시작
+        ResetCooldowns();
 
         // Time.timeScale이 0일 경우 대비 복구
         if (Time.timeScale == 0f)
@@ -444,6 +452,20 @@ public class PlayerController : MonoBehaviour
         if (_invincibleCount <= 0)
             _playerHitBox.enabled = true;
     }
+    /// <summary>모든 스킬 쿨타임 초기화 + 회피기 충전 가득 (노드 이동·노드 재시작)</summary>
+    public void ResetCooldowns()
+    {
+        _mainSkillCooldown = 0f;
+        _subSkillCooldown = 0f;
+        _superSkillCooldown = 0f;
+        _specialSkillCooldown = 0f;
+        _dashCharges = _maxDashCharges;
+        _uiPlayerSkill.SetCoolDown(Defines.SKILL.MAIN, 0f);
+        _uiPlayerSkill.SetCoolDown(Defines.SKILL.SUB, 0f);
+        _uiPlayerSkill.SetCoolDown(Defines.SKILL.SUPER, 0f);
+        _uiPlayerSkill.SetCoolDown(Defines.SKILL.SPECIAL, 0f);
+    }
+
     // 노드 재시작용 초기화
     public void ResetState()
     {
@@ -463,17 +485,10 @@ public class PlayerController : MonoBehaviour
 
         // 쓰러진 모습에서 기본 자세로 되돌린다
         _animController.ResetTrigger("isDead");
+        StopSuperHold();
         _animController.Play("Idle", 0, 0f);
 
-        // 쿨다운 초기화
-        _mainSkillCooldown = 0f;
-        _subSkillCooldown = 0f;
-        _superSkillCooldown = 0f;
-        _specialSkillCooldown = 0f;
-        _uiPlayerSkill.SetCoolDown(Defines.SKILL.MAIN, 0f);
-        _uiPlayerSkill.SetCoolDown(Defines.SKILL.SUB, 0f);
-        _uiPlayerSkill.SetCoolDown(Defines.SKILL.SUPER, 0f);
-        _uiPlayerSkill.SetCoolDown(Defines.SKILL.SPECIAL, 0f);
+        ResetCooldowns();
         _upgrades.ResetStates(); // 받아치기 자세, 투지 게이지, 다음 공격 강화 등
         _skills.OnResetState();  // 캐릭터별 (총잡이: 탄창 채우기, 쌍권총 끝내기)
 
@@ -531,9 +546,7 @@ public class PlayerController : MonoBehaviour
     /// </summary>
     public int DamageReturn(Vector2 hitPoint, out bool isCrit)
     {
-        bool forceCrit = false;
-        foreach (var rule in _critRules)
-            if (rule(hitPoint)) { forceCrit = true; break; }
+        bool forceCrit = CheckCritRules(hitPoint);
 
         // 확정 치명타 조건으로 터졌다면 맞은 자리에서 "칭!" (일반 치명타와 구분되게)
         if (forceCrit)
@@ -542,6 +555,14 @@ public class PlayerController : MonoBehaviour
             SoundManager.Instance.PlaySFXPitch("SFX/Gen_TipPing", 1f, 0.7f);
         }
         return CalcDamage(forceCrit, out isCrit);
+    }
+
+    /// <summary>확정 치명타 조건(칼끝 일격 등) 중 하나라도 맞는지만 확인 (이펙트 없음, 총잡이가 직접 판정할 때)</summary>
+    public bool CheckCritRules(Vector2 hitPoint)
+    {
+        foreach (var rule in _critRules)
+            if (rule(hitPoint)) return true;
+        return false;
     }
 
     int CalcDamage(bool forceCrit, out bool isCrit)
@@ -670,6 +691,8 @@ public class PlayerController : MonoBehaviour
         if (_invincibleCount <= 0) _playerHitBox.enabled = true;
     }
     public SpriteRenderer CharSprite => _spriteRenderer;
+    /// <summary>플레이어 그림의 애니메이터 (히트스톱 때 때린 플레이어의 동작만 잠깐 멈추는 데 사용)</summary>
+    public Animator Anim => _animController;
     public bool IsGameOver => _isGameOver;
     public bool IsAttacking { get => _isAttack; set => _isAttack = value; }
     public bool IsSuperKeyHeld => _superSkillAction != null && _superSkillAction.IsPressed();
@@ -682,6 +705,64 @@ public class PlayerController : MonoBehaviour
     public void SetMoveSpeedRate(float rate) => _moveSpeedRate = rate;
     public void SetDamageMultiplier(float multiplier) => _damageMultiplier = multiplier;
     public void PlayAnim(string trigger) => _animController.SetTrigger(trigger);
+
+    // ── 특수기 애니메이션: 준비 자세(칼을 잡고 뒤로) → 휘두르기 ─────────────
+    // 특수기 클립(Super)은 0 ~ 약 0.42초가 준비 자세, 그 뒤가 휘두르기(흰 궤적이 나오는 프레임).
+    // 특수기마다 실제로 베는 순간이 다르므로, 준비 자세의 마지막 프레임에서 붙잡아 두었다가
+    // 베는 순간 SuperSwing으로 휘두르기 프레임부터 재생해서 모션과 판정을 맞춘다.
+    // (붙잡을 때 Animator.speed를 바꾸지 않고 같은 프레임을 다시 지정한다 → 히트스톱의 speed 조절과 부딪히지 않게)
+
+    const string SuperStateName = "Super";
+    [Header("특수기 애니메이션 타이밍 (Super 클립 기준)")]
+    [SerializeField] float _superClipLength = 0.75f;   // 클립 길이 (12fps × 9프레임)
+    [SerializeField] float _superSwingTime = 0.4167f;  // 휘두르기가 시작되는 시간 (5번째 키 = 흰 궤적 프레임)
+    [SerializeField] float _superHoldTime = 0.4f;      // 준비 자세를 붙잡아 둘 시간 (휘두르기 직전 프레임)
+
+    Coroutine _superHoldRoutine;
+    bool _superHolding;
+
+    /// <summary>특수기 준비 자세: 칼을 잡고 들어 올린 뒤, SuperSwing이 불릴 때까지 마지막 준비 프레임에서 기다린다</summary>
+    public void SuperWindup()
+    {
+        StopSuperHold();
+        _animController.Play(SuperStateName, 0, 0f);
+        _superHolding = true;
+        _superHoldRoutine = StartCoroutine(SuperHoldRoutine());
+    }
+
+    /// <summary>특수기 휘두르기: 휘두르기 프레임부터 재생 (끝나면 애니메이터가 알아서 Idle로)</summary>
+    public void SuperSwing()
+    {
+        StopSuperHold();
+        _animController.Play(SuperStateName, 0, Mathf.Clamp01(_superSwingTime / _superClipLength));
+    }
+
+    /// <summary>휘두르지 않고 끝낼 때 (받아치기 실패, 게임오버 등): 기본 자세로</summary>
+    public void SuperAnimEnd()
+    {
+        StopSuperHold();
+        _animController.Play("Idle", 0, 0f);
+    }
+
+    IEnumerator SuperHoldRoutine()
+    {
+        float hold = Mathf.Clamp01(_superHoldTime / _superClipLength);
+        while (_superHolding)
+        {
+            var state = _animController.GetCurrentAnimatorStateInfo(0);
+            // 준비 자세 끝에 닿으면 그 프레임에 고정 (애니메이션 계산 전에 매 프레임 다시 지정)
+            if (state.IsName(SuperStateName) && state.normalizedTime >= hold)
+                _animController.Play(SuperStateName, 0, hold);
+            yield return null;
+        }
+    }
+
+    void StopSuperHold()
+    {
+        _superHolding = false;
+        if (_superHoldRoutine != null) StopCoroutine(_superHoldRoutine);
+        _superHoldRoutine = null;
+    }
 
     /// <summary>공격을 시작할 때: "다음 공격 강화"가 준비돼 있으면 이번 공격에 적용</summary>
     public void BeginEmpoweredAttack() => _attackEmpowerRate = _upgrades.ConsumeAttackEmpower();
@@ -716,7 +797,14 @@ public class PlayerController : MonoBehaviour
         RefreshSkillUI(SKILL.SPECIAL);
     }
 
-    /// <summary>특수기 쿨타임을 전체 길이의 ratio만큼 돌려받는다 (받아치기 실패)</summary>
+    /// <summary>특수기 쿨타임을 전체 길이의 ratio만큼 늘린다 (받아치기 실패)</summary>
+    public void ExtendSuperCooldown(float ratio)
+    {
+        _superSkillCooldown += _superSkillCooldownDuration * ratio;
+        RefreshSkillUI(SKILL.SUPER);
+    }
+
+    /// <summary>특수기 쿨타임을 전체 길이의 ratio만큼 돌려받는다 (받아치기 성공)</summary>
     public void RefundSuperCooldown(float ratio)
     {
         _superSkillCooldown = Mathf.Max(0f, _superSkillCooldown - _superSkillCooldownDuration * ratio);
@@ -800,6 +888,7 @@ public class PlayerController : MonoBehaviour
         }
         Vector2 targetPos = startPos + dashDirection * finalDashDistance;
         _skills.OnDashStarted(startPos); // 캐릭터별 (총잡이: 산탄, 탄피 폭탄)
+        _upgrades.OnDashAim(dashDirection); // 방패 돌진: 방패를 돌진 방향 앞에 든다
 
         _animController.SetTrigger("isDash");
         SoundManager.Instance.PlaySFX("SFX/Player_Dash");
