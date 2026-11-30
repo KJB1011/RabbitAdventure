@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: GunAirstrike
   m_EditorClassIdentifier: Assembly-CSharp::SkillUpgradeSO
   skill: 3
-  type: 33
+  type: 32
   upgradeName: "\uB2F9\uADFC \uD3ED\uACA9"
   description: "\uCEE4\uC11C \uC704\uCE58\uC5D0 3\uCD08 \uB3D9\uC548 \uD3EC\uD0C4\uC774
     \uC3DF\uC544\uC9D1\uB2C8\uB2E4.\n\uD3EC\uD0C4 \uD55C \uBC1C\uB2F9 120%"

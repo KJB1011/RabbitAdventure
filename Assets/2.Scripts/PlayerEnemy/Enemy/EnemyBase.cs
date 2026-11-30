@@ -111,6 +111,7 @@ public abstract class EnemyBase : MonoBehaviour
         IngameManager.Instance.AddGold(reward);
 
         VFXManager.Instance.Play("FinishHit", transform.position);
+        VFXManager.Instance.Play("EnemyDeathVFX", transform.position); // 쓰러진 자리에서 혼이 피어오름
         SoundManager.Instance.PlaySFX("SFX/Slain");
 
         OnDied?.Invoke();

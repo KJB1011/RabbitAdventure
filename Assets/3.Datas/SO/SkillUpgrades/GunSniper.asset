@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: GunSniper
   m_EditorClassIdentifier: Assembly-CSharp::SkillUpgradeSO
   skill: 3
-  type: 31
+  type: 30
   upgradeName: "\uC800\uACA9"
   description: "\uD654\uBA74\uC774 \uC5B4\uB450\uC6CC\uC9C0\uACE0 3\uCD08 \uC548\uC5D0
     \uCEE4\uC11C \uC704\uCE58\uB85C\n\uC544\uC8FC \uAC15\uD55C \uD55C \uBC1C\uC744

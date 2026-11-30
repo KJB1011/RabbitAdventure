@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: MainTripleSlash
   m_EditorClassIdentifier: Assembly-CSharp::SkillUpgradeSO
   skill: 0
-  type: 5
+  type: 2
   upgradeName: "3\uC5F0\uD0C0"
   description: "\uAE30\uBCF8\uAE30\uAC00 \uC2A4\uC2A5-\uC0AD! 3\uC5F0\uD0C0\uB85C
     \uBC14\uB01D\uB2C8\uB2E4.\n1\xB72\uD0C0 50%, 3\uD0C0\uB294 \uBC94\uC704 1.6\uBC30\uC5D0

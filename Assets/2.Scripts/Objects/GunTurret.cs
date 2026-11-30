@@ -229,7 +229,7 @@ public class HomingMissile : MonoBehaviour
             if (chest != null && chest.gameObject.activeInHierarchy)
             {
                 if (_owner != null) chest.TakeDamage(Mathf.Max(1, Mathf.RoundToInt(_owner.DamageReturn() * _damageRate)));
-                VFXManager.Instance.Play("HitSpark", transform.position, Quaternion.LookRotation(_dir, Vector3.back));
+                VFXManager.Instance.Play("MissileHitVFX", transform.position); // 유도탄 착탄 (작은 폭발)
                 Finish();
                 return true;
             }
@@ -239,6 +239,7 @@ public class HomingMissile : MonoBehaviour
 
     void Hit(EnemyBase enemy, Collider2D col)
     {
+        VFXManager.Instance.Play("MissileHitVFX", transform.position); // 유도탄 착탄 (작은 폭발)
         if (_onHit != null)
             _onHit(enemy, col, transform.position, _dir); // 피해·이펙트는 쏜 쪽에서
         else

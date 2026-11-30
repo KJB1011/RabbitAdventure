@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: MainCrescent
   m_EditorClassIdentifier: Assembly-CSharp::SkillUpgradeSO
   skill: 0
-  type: 6
+  type: 3
   upgradeName: "\uCD08\uC2B9\uB2EC \uBCA0\uAE30"
   description: "\uAE30\uBCF8\uAE30\uAC00 \uD06C\uACE0 \uB113\uC740 \uCD08\uC2B9\uB2EC
     \uBCA0\uAE30\uB85C \uBC14\uB01D\uB2C8\uB2E4.\n\uD53C\uD574 250%, \uCFE8\uD0C0\uC784

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections;
 using UnityEngine;
+using static Defines;
 
 /// <summary>
 /// 캐릭터마다 다른 스킬(기본기·특수기·필살기)의 공통 틀.

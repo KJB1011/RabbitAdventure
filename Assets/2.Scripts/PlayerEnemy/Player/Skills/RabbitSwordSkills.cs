@@ -145,6 +145,7 @@ public class RabbitSwordSkills : CharacterSkills
             IngameManager.Instance.Flash(enemy.CharSprite, 0.5f);
             DamageTextManager.Instance.ShowSpecial(damage, enemy.transform.position);
             VFXManager.Instance.Play("SpecialHit", enemy.transform.position);
+            VFXManager.Instance.Play("SlashBurstVFX", enemy.transform.position); // 보랏빛 베기 섬광
             hitAny = true;
         }
 

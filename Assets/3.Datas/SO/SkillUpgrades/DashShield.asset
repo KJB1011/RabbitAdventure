@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: DashShield
   m_EditorClassIdentifier: Assembly-CSharp::SkillUpgradeSO
   skill: 1
-  type: 34
+  type: 8
   upgradeName: "\uBC29\uD328 \uB3CC\uC9C4"
   description: "\uC9E7\uACE0 \uBE60\uB974\uAC8C \uB3CC\uC9C4\uD558\uBA70 \uC55E\uCABD\uC758
     \uC801 \uD0C4\uD658\uC744 \uBC29\uD328\uB85C \uBC18\uC0AC\uD569\uB2C8\uB2E4.\n\uCD5C\uB300

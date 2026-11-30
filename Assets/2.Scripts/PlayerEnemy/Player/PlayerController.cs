@@ -892,6 +892,7 @@ public class PlayerController : MonoBehaviour
 
         _animController.SetTrigger("isDash");
         SoundManager.Instance.PlaySFX("SFX/Player_Dash");
+        VFXManager.Instance.Play("DashDustVFX", startPos); // 박차고 나가는 자리에 먼지
         float elapsed = 0f;
         while (elapsed < duration)
         {

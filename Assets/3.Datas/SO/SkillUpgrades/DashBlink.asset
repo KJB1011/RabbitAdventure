@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: DashBlink
   m_EditorClassIdentifier: Assembly-CSharp::SkillUpgradeSO
   skill: 1
-  type: 8
+  type: 100
   upgradeName: "\uC21C\uAC04\uC774\uB3D9"
   description: "\uD68C\uD53C\uAE30\uAC00 \uC989\uC2DC \uC21C\uAC04\uC774\uB3D9\uC73C\uB85C
     \uBC14\uB00C\uACE0, \uB3C4\uCC29\uD55C \uACF3 \uC8FC\uBCC0\uC758 \uC801 \uD0C4\uD658\uC744

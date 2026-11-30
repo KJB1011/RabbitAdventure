@@ -472,6 +472,10 @@ public class RabbitGunnerSkills : CharacterSkills
             SoundManager.Instance.PlaySFXPitch("SFX/Gen_TipPing", 1.15f, 0.6f);
         }
 
+        // 강한 한 발(차지샷·퀵 드로우·탄창 비우기 일격 = 관통탄, 확정 치명타)은 파란 번개가 튄다
+        if (shot.pierce || shot.forceCrit || tipCrit)
+            VFXManager.Instance.Play("CritHitVFX", point);
+
         // 탄 회수: 치명타가 터지면 1발 돌려받기
         if (isCrit && _hasCritRefund) RefundBullet();
 
@@ -507,14 +511,9 @@ public class RabbitGunnerSkills : CharacterSkills
             enemy.DamageTaken(damage);
             DamageTextManager.Instance.Show(damage, false, enemy.transform.position);
 
-            // 작은 불꽃이 위로 화르륵 (총구 섬광 이펙트를 위쪽으로 재활용)
+            // 작은 불꽃이 화르륵
             Vector2 p = (Vector2)enemy.transform.position + UnityEngine.Random.insideUnitCircle * 0.3f;
-            var flame = VFXManager.Instance.Play("MuzzleFlashVFX", p);
-            if (flame != null && flame.TryGetComponent(out MuzzleFlashVFX fx))
-            {
-                fx.Show(p, Vector2.up);
-                fx.transform.localScale = Vector3.one * 1.3f;
-            }
+            VFXManager.Instance.Play("BurnVFX", p);
         }
         // 파괴된 적이어도 목록에서는 지운다 (남은 기록이 쌓이지 않게)
         _burns.Remove(enemy);
@@ -581,7 +580,7 @@ public class RabbitGunnerSkills : CharacterSkills
         Destroy(go);
 
         // 펑!
-        VFXManager.Instance.Play("GroundHitVFX", pos);
+        VFXManager.Instance.Play("ExplosionSmallVFX", pos);
         SoundManager.Instance.PlaySFX("SFX/AreaDamage", 0.7f);
         var hitEnemies = new HashSet<EnemyBase>();
         foreach (var col in Physics2D.OverlapCircleAll(pos, _bombRadius))
@@ -710,7 +709,7 @@ public class RabbitGunnerSkills : CharacterSkills
             {
                 charging = true;
                 Player.SetMoveSpeedRate(_chargeMoveRate);
-                if (_gun != null) _chargeGlow = VFXManager.Instance.PlayAttached("ChargeGlow", _gun.transform);
+                if (_gun != null) _chargeGlow = VFXManager.Instance.PlayAttached("GunChargeOrbVFX", _gun.transform, Vector3.right * _muzzleOffset);
                 SoundManager.Instance.PlaySFXPitch("SFX/Gen_ChargeStep", 0.9f, 0.6f);
             }
             if (charging && !full && held >= _chargeStartDelay + _chargeTime)
@@ -806,6 +805,7 @@ public class RabbitGunnerSkills : CharacterSkills
             // 준비된 동안 총구가 반짝이며 따라다님 → 쏘거나 시간이 지나면 꺼진다
             ReturnFx(ref _quickDrawFx);
             _quickDrawFx = PlayMuzzleShine();
+            if (_gun != null) VFXManager.Instance.Play("PowerBurstVFX", MuzzleOf(_gun)); // 힘이 솟는 빛 (사방으로 퍼지는 빛줄기)
             if (_quickDrawExpire != null) StopCoroutine(_quickDrawExpire);
             _quickDrawExpire = StartCoroutine(QuickDrawExpireRoutine());
         }
@@ -864,8 +864,9 @@ public class RabbitGunnerSkills : CharacterSkills
         {
             freeUntil = Time.time + _overdriveFreeTime;
             CancelReload(); // 재장전 중이었다면 멈추고 바로 쏜다 (무료 구간이 끝난 뒤 탄이 없으면 다시 재장전)
-            if (_gun != null) _overdriveFx = VFXManager.Instance.PlayAttached("ChargeGlow", _gun.transform, Vector3.right * _muzzleOffset);
+            if (_gun != null) _overdriveFx = VFXManager.Instance.PlayAttached("GunChargeOrbVFX", _gun.transform, Vector3.right * _muzzleOffset);
             SoundManager.Instance.PlaySFXPitch("SFX/Gen_Buff", 1.3f);
+            VFXManager.Instance.Play("PowerBurstVFX", transform.position); // 힘이 솟는 빛 (사방으로 퍼지는 빛줄기)
         }
 
         while (!Player.IsGameOver)
@@ -903,7 +904,7 @@ public class RabbitGunnerSkills : CharacterSkills
         Player.IsAttacking = true;
         Player.BeginEmpoweredAttack();
         Player.SetMoveSpeedRate(_dumpMoveRate);
-        if (_gun != null) _dumpGlow = VFXManager.Instance.PlayAttached("ChargeGlow", _gun.transform, Vector3.right * _muzzleOffset);
+        if (_gun != null) _dumpGlow = VFXManager.Instance.PlayAttached("GunChargeOrbVFX", _gun.transform, Vector3.right * _muzzleOffset);
         SoundManager.Instance.PlaySFXPitch("SFX/Gen_ChargeStep", 0.8f);
 
         float t = 0f, nextLine = 0f;
@@ -1077,7 +1078,7 @@ public class RabbitGunnerSkills : CharacterSkills
         if (fill != null) Destroy(fill.gameObject);
 
         // 펑!
-        VFXManager.Instance.Play("GroundHitVFX", to);
+        VFXManager.Instance.Play("ExplosionVFX", to);
         VFXManager.Instance.Play("SpringShockwave", to);
         SoundManager.Instance.PlaySFX("SFX/AreaDamage");
         SoundManager.Instance.PlaySFX("SFX/HeavyHit", 0.6f);
@@ -1223,7 +1224,8 @@ public class RabbitGunnerSkills : CharacterSkills
 
         // 맞은 자리에 강렬한 이펙트
         VFXManager.Instance.Play("SpecialHit", point);
-        VFXManager.Instance.Play("GroundHitVFX", point);
+        VFXManager.Instance.Play("ExplosionVFX", point);
+        VFXManager.Instance.Play("CritHitVFX", point);
         VFXManager.Instance.Play("FlashVFX", point);
         VFXManager.Instance.Play("SpringShockwave", point);
         IngameManager.Instance.ShakeCamera(0.3f, 0.35f);
@@ -1255,6 +1257,7 @@ public class RabbitGunnerSkills : CharacterSkills
         SoundManager.Instance.PlaySFX("SFX/Gen_Buff");
         SoundManager.Instance.PlaySFXPitch("SFX/Gen_Reload", 0.6f);
         FloatingTextManager.Instance.ShowItemEffect("당근 개틀링!", new Color(1f, 0.6f, 0.25f), transform.position);
+        VFXManager.Instance.Play("PowerBurstVFX", transform.position); // 힘이 솟는 빛 (사방으로 퍼지는 빛줄기)
 
         yield return new WaitForSeconds(_gatlingDuration);
         _gatlingRoutine = null;
@@ -1382,7 +1385,7 @@ public class RabbitGunnerSkills : CharacterSkills
         if (shadow != null) Destroy(shadow.gameObject);
 
         // 펑
-        VFXManager.Instance.Play("GroundHitVFX", p);
+        VFXManager.Instance.Play("ExplosionSmallVFX", p);
         SoundManager.Instance.PlaySFX("SFX/AreaDamage", 0.35f);
         IngameManager.Instance.ShakeCamera(0.08f, 0.06f);
 
@@ -1416,6 +1419,7 @@ public class RabbitGunnerSkills : CharacterSkills
         SoundManager.Instance.PlaySFX("SFX/Gen_Buff");
         SoundManager.Instance.PlaySFXPitch("SFX/Gen_Reload", 0.9f);
         FloatingTextManager.Instance.ShowItemEffect("쌍권총!", new Color(1f, 0.85f, 0.35f), transform.position);
+        VFXManager.Instance.Play("PowerBurstVFX", transform.position); // 힘이 솟는 빛 (사방으로 퍼지는 빛줄기)
 
         yield return new WaitForSeconds(_dualDuration);
         EndDual(true);

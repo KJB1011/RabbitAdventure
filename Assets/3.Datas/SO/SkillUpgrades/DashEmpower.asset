@@ -13,7 +13,7 @@ MonoBehaviour:
   m_Name: DashEmpower
   m_EditorClassIdentifier: Assembly-CSharp::SkillUpgradeSO
   skill: 1
-  type: 3
+  type: 7
   upgradeName: "\uB3C4\uC57D\uC758 \uC77C\uACA9"
   description: "\uD68C\uD53C\uAE30\uAC00 \uB05D\uB098\uBA74 \uB2E4\uC74C \uACF5\uACA9\uC758
     \uD53C\uD574\uAC00 30% \uC99D\uAC00\uD569\uB2C8\uB2E4."
