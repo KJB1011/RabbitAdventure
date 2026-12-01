@@ -10,6 +10,8 @@ using static Defines;
 /// 가득 차면 강화 3개 중 하나를 고른다.
 ///   - 전투 중에 가득 참 → 전투가 끝나면 (IngameManager의 노드 전환 시작 시) 선택
 ///   - 상점에서 구매해서 가득 참 → 바로 선택
+/// 노드를 다시 시작하면 그 노드를 시작할 때의 숙련도로 되돌린다 (SaveNodeStart / RestoreNodeStart).
+/// 숙련도는 이 화면의 플레이어(IngameManager.Player) 것만 관리한다.
 /// </summary>
 public class SkillMasteryManager : MonoBehaviour
 {
@@ -27,6 +29,7 @@ public class SkillMasteryManager : MonoBehaviour
         public SkillUpgradeSO[] upgrades;
 
         [NonSerialized] public int current;
+        [NonSerialized] public int savedCurrent;      // 노드를 시작할 때의 숙련도 (노드 재시작 시 여기로 되돌린다)
         [NonSerialized] public bool purchased;        // 상점 구매는 스킬마다 한 번만
         [NonSerialized] public SkillUpgradeSO chosen; // 고른 강화 (고르기 전이면 null)
 
@@ -125,6 +128,27 @@ public class SkillMasteryManager : MonoBehaviour
 
     /// <summary>숙련도 시스템이 있는 스킬인지 (없으면 상점에서 '준비 중')</summary>
     public bool HasTrack(SKILL skill) => GetTrack(skill) != null;
+
+    // ── 노드 재시작 ──────────────────────────────────────────
+    // 골드처럼 숙련도도 "노드를 시작할 때의 값"으로 되돌린다 (일부러 죽으면서 숙련도를 쌓는 것 방지).
+    // 강화 선택(chosen)은 노드가 끝난 뒤에만 일어나므로 되돌릴 필요가 없다.
+
+    /// <summary>지금 숙련도를 저장해 둔다 (IngameManager가 노드를 시작할 때)</summary>
+    public void SaveNodeStart()
+    {
+        if (_tracks == null) return;
+        foreach (var track in _tracks)
+            track.savedCurrent = track.current;
+    }
+
+    /// <summary>저장해 둔 숙련도로 되돌린다 (IngameManager가 노드를 재시작할 때)</summary>
+    public void RestoreNodeStart()
+    {
+        if (_tracks == null) return;
+        foreach (var track in _tracks)
+            if (track.chosen == null) track.current = track.savedCurrent;
+        OnMasteryChanged?.Invoke();
+    }
 
     // ── 상점 ─────────────────────────────────────────────────
 

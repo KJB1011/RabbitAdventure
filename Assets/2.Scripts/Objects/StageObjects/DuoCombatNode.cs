@@ -90,6 +90,11 @@ public class DuoCombatNode : NodeBase
         {
             bool both = Alive(_vanguard) && Alive(_artillery);
 
+            // 패턴마다 표적 플레이어를 무작위로 하나 골라 두 적이 함께 노린다 (협공이 같은 플레이어를 향하게)
+            var target = PlayerController.GetRandomAlive();
+            if (_vanguard != null) _vanguard.SetTarget(target);
+            if (_artillery != null) _artillery.SetTarget(target);
+
             if (both)
             {
                 switch (step % 4)

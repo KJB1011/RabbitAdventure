@@ -45,7 +45,7 @@ public class Defines
     {
         None = 0,
 
-        // ══ 토끼 검사 (PlayerSkillUpgrades에서 처리) ══
+        // ══ 토끼 검사 (RabbitSwordUpgrades에서 처리) ══
         // ── 기본기 ──
         MainThrust = 1,           // 찌르기: 좁고 긴 찌르기, 공격 속도 증가
         MainTripleSlash = 2,      // 3연타: 스슥-삭!

@@ -8,7 +8,14 @@ using UnityEngine.SceneManagement;
 /// <summary>
 /// 인게임내에서 게임의 전체적인 진행을 담당합니다.
 /// 정해져있는 순서의 노드가 있고 그 노드의 순서에 맞게 게임이 진행됩니다.
-/// 현재 포트폴리오 내에서는 : 전투 -> 상자 -> 전투 -> 상자 -> 상점 -> 보스  순으로 진행됩니다.
+/// 지금 노드 구성 (= 1스테이지, 앞으로 4스테이지까지 늘릴 예정):
+///   연습방 → 전투 → 상자 → 전투 → 상자 → 중간보스(듀오) → 상점 → 보스
+///
+/// 여러 플레이어:
+///   - Player는 "이 화면의 주인" 플레이어 (UI·상점·아티팩트·숙련도가 붙는 쪽)
+///   - 노드 이동·재시작·부활·게임오버 판정은 PlayerController.All(모든 플레이어)을 대상으로 한다
+///   - 한 명이 쓰러져도 남은 플레이어가 있으면 계속 진행하고, 노드를 클리어하면 쓰러진 플레이어를 일으킨다
+///   - 모두 쓰러지면 게임오버 (혼자 할 때만 시간을 멈춘다)
 /// </summary>
 public class IngameManager : MonoBehaviour
 {
@@ -48,7 +55,14 @@ public class IngameManager : MonoBehaviour
     [SerializeField] float _playerEnterTime = 1.2f; // 플레이어 등장 시간
     [SerializeField] Vector2 _playerStartPos = new Vector2(-5f, 0f); // 최종 위치
     [SerializeField] Vector2 _playerOffscreen = new Vector2(-20f, 0f); // 시작 위치 (화면 밖)
+    [Tooltip("플레이어가 여러 명일 때 서로 겹치지 않게 세로로 벌리는 간격")]
+    [SerializeField] float _playerSpacing = 1.5f;
     PlayerController _player;
+
+    [Header("쓰러짐 · 부활")]
+    [Tooltip("노드를 클리어했을 때 쓰러진 플레이어가 일어나는 체력 (최대 체력 대비, 최소 1)")]
+    [SerializeField, Range(0f, 1f)] float _reviveHpRate = 0.5f;
+    bool _isGameOverRunning; // 게임오버 연출이 진행 중이거나 끝났는지 (노드 재시작 전까지)
 
     int _currentIndex = 0;
     bool _isTransitioning = false;
@@ -124,12 +138,7 @@ public class IngameManager : MonoBehaviour
     {
         // 인트로 전 상태로 먼저 숨겨 둔다 (UI 투명, 플레이어 화면 밖)
         if (_gameUICanvas != null) _gameUICanvas.alpha = 0f;
-        if (_player != null)
-        {
-            _player.transform.position = _playerOffscreen;
-            _player.SetControllable(false);
-            _player.SetBoundary(false);
-        }
+        HideAllPlayersOffscreen();
 
         yield return StartCoroutine(PrewarmRoutine());
 
@@ -165,8 +174,57 @@ public class IngameManager : MonoBehaviour
     }
     // ── 플레이어 · 캐릭터 ─────────────────────────────────────
 
-    /// <summary>지금 조종 중인 플레이어 (캐릭터를 바꾸면 새 오브젝트로 바뀐다)</summary>
+    /// <summary>이 화면에서 조종 중인 플레이어 (캐릭터를 바꾸면 새 오브젝트로 바뀐다)</summary>
     public PlayerController Player => _player;
+
+    /// <summary>씬의 모든 플레이어 (이 화면의 플레이어 포함, 쓰러진 플레이어 포함)</summary>
+    public IReadOnlyList<PlayerController> Players => PlayerController.All;
+
+    // 여러 플레이어가 같은 자리에 겹치지 않게 i번째 플레이어를 세로로 벌린다 (0, -1, +1, -2, +2 … 칸)
+    Vector2 SlotOffset(int i)
+    {
+        int step = (i + 1) / 2;
+        float sign = i % 2 == 1 ? -1f : 1f;
+        return new Vector2(0f, step * sign * _playerSpacing);
+    }
+
+    // 모든 플레이어에게 같은 동작을 동시에 시키고, 모두 끝날 때까지 기다린다
+    IEnumerator RunForAllPlayers(System.Func<PlayerController, int, IEnumerator> routine)
+    {
+        var players = new List<PlayerController>(PlayerController.All); // 도중에 목록이 바뀌어도 안전하게 복사
+        var running = new List<Coroutine>();
+        for (int i = 0; i < players.Count; i++)
+            if (players[i] != null) running.Add(StartCoroutine(routine(players[i], i)));
+        foreach (var c in running) yield return c;
+    }
+
+    // 인트로 전: 모든 플레이어를 화면 밖에 세워 두고 조작·경계를 끈다
+    void HideAllPlayersOffscreen()
+    {
+        var players = PlayerController.All;
+        for (int i = 0; i < players.Count; i++)
+        {
+            var p = players[i];
+            if (p == null) continue;
+            p.SetControllable(false);
+            p.SetBoundary(false);
+            p.transform.position = _playerOffscreen + SlotOffset(i);
+        }
+    }
+
+    // 모든 플레이어가 왼쪽 화면 밖에서 각자 자리로 걸어 들어온 뒤, 경계·조작을 켠다
+    IEnumerator AllPlayersEnterRoutine()
+    {
+        yield return RunForAllPlayers((p, i) =>
+            PlayerEnterFromLeft(p, _playerOffscreen + SlotOffset(i), _playerStartPos + SlotOffset(i), _playerEnterTime));
+
+        foreach (var p in PlayerController.All)
+        {
+            if (p == null) continue;
+            p.SetBoundary(true);
+            p.SetControllable(!p.IsGameOver);
+        }
+    }
 
     /// <summary>고를 수 있는 캐릭터 목록 (연습방 캐릭터 선택 창에 나온다)</summary>
     public IReadOnlyList<CharacterSO> Characters => _characters;
@@ -263,12 +321,7 @@ public class IngameManager : MonoBehaviour
 
     private IEnumerator IntroRoutine()
     {
-        if (_player != null)
-        {
-            _player.transform.position = _playerOffscreen;
-            _player.SetControllable(false);
-            _player.SetBoundary(false); // ← 경계 끄기
-        }
+        HideAllPlayersOffscreen(); // 경계를 꺼야 화면 밖에 둘 수 있다
         if (_gameUICanvas != null) _gameUICanvas.alpha = 0f;
 
         // 첫 노드가 연습방이면 (UI가 나오기 전에) 캐릭터부터 고른다 → 그다음 UI가 나오고 고른 캐릭터가 걸어 들어온다
@@ -280,12 +333,7 @@ public class IngameManager : MonoBehaviour
                 yield return new WaitUntil(() => closed);
 
                 // 캐릭터를 바꿨다면 새 플레이어이므로, 창이 닫히며 풀린 조작·경계를 다시 막고 화면 밖에 둔다
-                if (_player != null)
-                {
-                    _player.SetControllable(false);
-                    _player.SetBoundary(false);
-                    _player.transform.position = _playerOffscreen;
-                }
+                HideAllPlayersOffscreen();
             }
         }
 
@@ -299,36 +347,28 @@ public class IngameManager : MonoBehaviour
         else
             yield return new WaitForSeconds(_uiFadeDuration);
 
-        // 플레이어 등장
-        if (_player != null)
-            yield return StartCoroutine(
-                PlayerEnterFromLeft(_playerOffscreen, _playerStartPos, _playerEnterTime));
-
-        // 등장 완료 후 경계 다시 켜기
-        if (_player != null)
-        {
-            _player.SetBoundary(true);  // ← 경계 켜기
-            _player.SetControllable(true);
-        }
+        // 플레이어 등장 (끝나면 경계·조작을 다시 켠다)
+        yield return AllPlayersEnterRoutine();
 
         _introFinished = true;
         ActivateNode(0);
     }
 
-    private IEnumerator PlayerEnterFromLeft(Vector2 from, Vector2 to, float duration)
+    private IEnumerator PlayerEnterFromLeft(PlayerController player, Vector2 from, Vector2 to, float duration)
     {
-        _player.transform.position = from;
+        player.transform.position = from;
 
         float elapsed = 0f;
         while (elapsed < duration)
         {
             elapsed += Time.deltaTime;
             float t = 1f - Mathf.Pow(1f - Mathf.Clamp01(elapsed / duration), 3f); // EaseOut
-            _player.transform.position = Vector2.Lerp(from, to, t);
+            if (player == null) yield break; // 도중에 사라졌을 수 있다 (캐릭터 교체 등)
+            player.transform.position = Vector2.Lerp(from, to, t);
             yield return null;
         }
 
-        _player.transform.position = to;
+        if (player != null) player.transform.position = to;
     }
 
     // ── 노드 전환 ─────────────────────────────────────────────
@@ -351,6 +391,9 @@ public class IngameManager : MonoBehaviour
             yield return new WaitForSeconds(_masteryChoiceDelay); // 마지막 적이 쓰러지는 모습을 잠깐 보여준다
             yield return StartCoroutine(mastery.ResolvePendingChoices());
         }
+
+        // 쓰러진 플레이어는 노드를 클리어하면 일어나서 함께 출구 포털로 간다
+        ReviveDownedPlayers();
 
         // 중간 결과창 표시 (전투 노드만. 상자·상점 같은 비전투 노드는 보여줄 기록이 없으므로 생략)
         if (isBattle)
@@ -376,10 +419,11 @@ public class IngameManager : MonoBehaviour
         {
             // 연습방처럼 노드 안에서 이미 포털로 나왔다면 바로 이동
         }
-        else if (_exitPortal != null && _player != null)
+        else if (_exitPortal != null && PlayerController.All.Count > 0)
         {
+            // 쓰러지지 않은 플레이어가 모두 포털에 들어와야 출발
             bool entered = false;
-            _exitPortal.Open(_player.transform, () => entered = true);
+            _exitPortal.OpenForAll(() => entered = true);
             yield return new WaitUntil(() => entered);
         }
         else
@@ -393,29 +437,33 @@ public class IngameManager : MonoBehaviour
         if (isBattle)
             _countdownPanel.Hide(() => hideDone = true);
 
-        // 플레이어: 오른쪽 화면 밖으로 퇴장 → 왼쪽 화면 밖에서 다음 구역으로 등장
-        if (_player != null)
+        // 모든 플레이어: 오른쪽 화면 밖으로 퇴장 → 왼쪽 화면 밖에서 다음 구역으로 등장
+        if (PlayerController.All.Count > 0)
         {
-            _player.SetBoundary(false);   // 맵 경계 밖으로 나갈 수 있게
-            _player.LockFacing(faceRight: true); // 이동하는 동안은 마우스와 상관없이 오른쪽을 본다
+            foreach (var p in PlayerController.All)
+            {
+                if (p == null) continue;
+                p.SetBoundary(false);             // 맵 경계 밖으로 나갈 수 있게
+                p.LockFacing(faceRight: true);    // 이동하는 동안은 마우스와 상관없이 오른쪽을 본다
+            }
 
             // 배경이 빠르게 흘러가기 시작 → "앞으로 달려 나가는" 느낌
             if (_bgScroller != null) _bgScroller.StartBoost();
 
-            // 퇴장 (진행 중인 스킬 정리·무적 초기화도 이 함수 안에서 처리됨)
-            Vector2 exitPos = new Vector2(-_playerOffscreen.x, _player.transform.position.y);
-            yield return StartCoroutine(_player.MoveToPositionRoutine(exitPos));
+            // 퇴장 (진행 중인 스킬 정리·무적 초기화도 MoveToPositionRoutine 안에서 처리됨)
+            yield return RunForAllPlayers((p, i) =>
+                p.MoveToPositionRoutine(new Vector2(-_playerOffscreen.x, p.transform.position.y)));
 
             // 등장 (게임 시작 인트로와 같은 방식)
-            _player.SetControllable(false);
+            foreach (var p in PlayerController.All)
+                if (p != null) p.SetControllable(false);
 
             // 플레이어가 자리에 도착하는 시간에 맞춰 배경도 서서히 원래 속도로
             if (_bgScroller != null) _bgScroller.StopBoost(_playerEnterTime);
-            yield return StartCoroutine(PlayerEnterFromLeft(_playerOffscreen, _playerStartPos, _playerEnterTime));
+            yield return AllPlayersEnterRoutine();
 
-            _player.SetBoundary(true);
-            _player.SetControllable(true);
-            _player.UnlockFacing();
+            foreach (var p in PlayerController.All)
+                if (p != null) p.UnlockFacing();
         }
 
         yield return new WaitUntil(() => hideDone);
@@ -434,15 +482,29 @@ public class IngameManager : MonoBehaviour
             ActivateNode(_currentIndex);
         else
         {
-            _player.GameOver();
+            // 지금은 1스테이지가 마지막이라 결과창으로 끝낸다 (스테이지가 늘어나면 여기서 다음 스테이지로)
+            foreach (var p in PlayerController.All)
+                if (p != null) p.GameOver();
             ShowResult();
+        }
+    }
+
+    // 쓰러진 플레이어를 최대 체력의 _reviveHpRate만큼으로 일으킨다
+    void ReviveDownedPlayers()
+    {
+        foreach (var p in PlayerController.All)
+        {
+            if (p == null || !p.IsDead) continue;
+            p.Revive(Mathf.Max(1, Mathf.CeilToInt(p.MaxHp * _reviveHpRate)));
         }
     }
 
     // 다른 노드(스테이지)로 전환
     private void ActivateNode(int index)
     {
-        _goldAtNodeStart = Gold; // 재시작하면 이 금액으로 되돌린다 (같은 적을 다시 잡아 골드를 버는 것 방지)
+        // 재시작하면 이 값들로 되돌린다 (같은 적을 다시 잡거나 일부러 죽으면서 골드·숙련도를 버는 것 방지)
+        _goldAtNodeStart = Gold;
+        if (SkillMasteryManager.Instance != null) SkillMasteryManager.Instance.SaveNodeStart();
         _nodes[index].gameObject.SetActive(true);
         _nodes[index].StartNode(OnNodeComplete);
         Debug.Log($"[IngameManager] Node {index} 시작: {_nodes[index].GetType().Name}");
@@ -471,30 +533,84 @@ public class IngameManager : MonoBehaviour
             Destroy(enemy.gameObject);
         VFXManager.Instance.ClearAllBullets();
 
-        if (_player != null)
+        // 모든 플레이어를 일으켜 (HP 가득) 각자 시작 자리로
+        var players = PlayerController.All;
+        for (int i = 0; i < players.Count; i++)
         {
-            _player.ResetState();
-            _player.transform.position = _playerStartPos;
+            var p = players[i];
+            if (p == null) continue;
+            p.ResetState();
+            p.transform.position = _playerStartPos + SlotOffset(i);
         }
+        _isGameOverRunning = false;
 
         _maxDamageInNode = 0;
         _totalDamage = 0;
         _totalBattleTime = 0f;
         _isBattle = false;
 
-        // 이번 노드에서 번 골드는 없던 일로 (노드를 시작할 때의 금액으로)
+        // 이번 노드에서 번 골드·숙련도는 없던 일로 (노드를 시작할 때의 값으로)
         Gold = _goldAtNodeStart;
         if (_goldText != null) _goldText.text = Gold.ToString();
         OnGoldChanged?.Invoke(Gold);
+        if (SkillMasteryManager.Instance != null) SkillMasteryManager.Instance.RestoreNodeStart();
 
         GetHPBar()?.Hide();
         GetHPBar2()?.Hide();
         _countdownPanel?.Hide();
         if (_exitPortal != null) _exitPortal.Close(immediate: true);
         if (_bgScroller != null) _bgScroller.StopBoost(0f);
-        if (_player != null) _player.UnlockFacing();
+        foreach (var p in PlayerController.All)
+            if (p != null) p.UnlockFacing();
 
         ActivateNode(_currentIndex);
+    }
+
+    // ── 쓰러짐 · 게임오버 ─────────────────────────────────────
+    /// <summary>
+    /// 플레이어가 쓰러졌을 때 PlayerController가 부른다.
+    /// 다른 플레이어가 살아 있으면 게임은 그대로 이어지고(쓰러진 플레이어는 노드를 클리어하면 일어난다),
+    /// 모두 쓰러졌을 때만 게임오버.
+    /// </summary>
+    public void OnPlayerDowned(PlayerController player)
+    {
+        if (PlayerController.AnyAlive)
+        {
+            if (FloatingTextManager.Instance != null && player != null)
+                FloatingTextManager.Instance.ShowItemEffect("쓰러짐!", new Color(1f, 0.45f, 0.45f), player.transform.position);
+            return;
+        }
+
+        if (_isGameOverRunning) return;
+        _isGameOverRunning = true;
+        StartCoroutine(GameOverRoutine(player));
+    }
+
+    // 마지막으로 쓰러진 플레이어에게 카메라를 당긴 뒤 게임오버 창
+    IEnumerator GameOverRoutine(PlayerController lastDown)
+    {
+        yield return new WaitForSecondsRealtime(0.5f);
+
+        var cam = Camera.main;
+        if (cam != null && lastDown != null)
+        {
+            // 흔들리는 중이었다면 즉시 끝내서 원래 위치로 되돌린 뒤 줌인 (두 연출이 위치를 다투지 않게)
+            DOTween.Complete(CamShakeId);
+
+            float zoomDuration = 1.5f;
+            Vector3 targetPos = new Vector3(lastDown.transform.position.x, lastDown.transform.position.y, cam.transform.position.z);
+
+            cam.transform.DOMove(targetPos, zoomDuration).SetEase(Ease.InOutQuad).SetUpdate(true); // timeScale 0이어도 동작
+            cam.DOOrthoSize(cam.orthographicSize * 0.4f, zoomDuration).SetEase(Ease.InOutQuad).SetUpdate(true);
+
+            yield return new WaitForSecondsRealtime(zoomDuration);
+        }
+
+        // 혼자 할 때만 시간을 멈춘다 (멀티에서 한 사람의 화면이 다른 사람의 시간을 멈추면 안 되므로)
+        if (PlayerController.All.Count <= 1)
+            Time.timeScale = 0f;
+
+        ShowGameover();
     }
     // ── 골드 ─────────────────────────────────────────────────
     public void AddGold(int amount)
@@ -702,9 +818,10 @@ public class IngameManager : MonoBehaviour
         _uiHpBar?.SetBarValue(value);
     }
 
+    /// <summary>이 화면의 플레이어 조작을 켜고 끈다 (UI 창이 열렸을 때 등)</summary>
     public void SetPlayerControl(bool isOn)
     {
-        _player.SetControllable(isOn);
+        if (_player != null) _player.SetControllable(isOn && !_player.IsGameOver);
     }
     public void OnClickTitle()
     {

@@ -4,8 +4,8 @@ using UnityEngine;
 /// <summary>
 /// 연습방 (게임 시작 전 준비하는 곳, 노드 0).
 /// - 가운데: 허수아비 (때리면 DPS 측정)
-/// - 오른쪽 포털: 머무르면 게임 시작 (= 이 노드 완료)
-/// - 왼쪽 포털: 머무르면 캐릭터 선택 창 (인게임에 처음 들어왔을 때는 플레이어가 등장하기 전에 바로 열린다)
+/// - 오른쪽 포털: 모든 플레이어가 머무르면 게임 시작 (= 이 노드 완료)
+/// - 왼쪽 포털: 이 화면의 플레이어가 머무르면 캐릭터 선택 창 (인게임에 처음 들어왔을 때는 플레이어가 등장하기 전에 바로 열린다)
 /// 전투가 아니므로 숙련도·골드는 쌓이지 않는다.
 /// </summary>
 public class PracticeNode : NodeBase
@@ -56,7 +56,7 @@ public class PracticeNode : NodeBase
     {
         if (_startPortal == null || PlayerTF == null) return;
         _startPortal.SetLabel(_startLabel);
-        _startPortal.Open(PlayerTF, OnStartEntered);
+        _startPortal.OpenForAll(OnStartEntered); // 모든 플레이어가 모이면 출발
     }
 
     void OnStartEntered()

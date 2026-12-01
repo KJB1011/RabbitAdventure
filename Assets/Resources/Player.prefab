@@ -1438,7 +1438,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 8e356ea5a3ec06a48bc1397a66cabee8, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::PlayerSkillUpgrades
+  m_EditorClassIdentifier: Assembly-CSharp::RabbitSwordUpgrades
   _thrustAttackSpeedRate: 1.5
   _tripleCooldownAdd: 0.5
   _crescentCooldownAdd: 0.5

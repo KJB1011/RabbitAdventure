@@ -7,7 +7,9 @@ using UnityEngine;
 /// 플레이어가 포털 안에 _holdTime초 동안 머무르면 다음 노드로 넘어간다.
 /// 포털을 벗어나면 게이지가 서서히 줄어든다.
 ///
-/// 사용법: IngameManager가 Open()으로 열고, 다 차면 등록한 콜백을 호출한 뒤 스스로 닫힌다.
+/// 사용법: IngameManager가 OpenForAll()로 열고, 다 차면 등록한 콜백을 호출한 뒤 스스로 닫힌다.
+///   - OpenForAll : 쓰러지지 않은 플레이어가 "모두" 포털 안에 있어야 차오른다 (여러 플레이어가 함께 이동)
+///   - Open       : 지정한 한 명만 보고 판정한다 (연습방의 캐릭터 선택 포털처럼 이 화면의 플레이어만 쓰는 곳)
 /// 모양(테두리·게이지)은 Awake에서 자식 오브젝트로 자동 생성한다.
 /// </summary>
 public class ExitPortal : MonoBehaviour
@@ -44,7 +46,8 @@ public class ExitPortal : MonoBehaviour
     float _fillScale;   // 게이지가 가득 찼을 때의 배율
 
     TextMeshPro _label;  // 포털 위 안내 글씨
-    Transform _player;
+    Transform _player;   // null이면 모든 플레이어 기준 (OpenForAll)
+    bool _forAll;
     System.Action _onEntered;
     float _progress;    // 0 ~ 1
     bool _isOpen;
@@ -68,10 +71,16 @@ public class ExitPortal : MonoBehaviour
 
     // ── 열기 / 닫기 ───────────────────────────────────────────
 
-    /// <summary>포털을 열고, 플레이어가 다 채우면 onEntered를 한 번 호출한다.</summary>
-    public void Open(Transform player, System.Action onEntered)
+    /// <summary>포털을 열고, 지정한 플레이어가 다 채우면 onEntered를 한 번 호출한다.</summary>
+    public void Open(Transform player, System.Action onEntered) => OpenInternal(player, false, onEntered);
+
+    /// <summary>포털을 열고, 쓰러지지 않은 플레이어가 모두 안에 머물러 다 채우면 onEntered를 한 번 호출한다.</summary>
+    public void OpenForAll(System.Action onEntered) => OpenInternal(null, true, onEntered);
+
+    void OpenInternal(Transform player, bool forAll, System.Action onEntered)
     {
         _player = player;
+        _forAll = forAll;
         _onEntered = onEntered;
         _progress = 0f;
         _isOpen = true;
@@ -112,11 +121,10 @@ public class ExitPortal : MonoBehaviour
 
     void Update()
     {
-        if (!_isOpen || _player == null) return;
+        if (!_isOpen) return;
+        if (!_forAll && _player == null) return;
 
-        // 거리의 제곱끼리 비교 (제곱근 계산을 피함)
-        Vector2 diff = _player.position - transform.position;
-        bool inside = diff.sqrMagnitude <= _radius * _radius;
+        bool inside = _forAll ? AllAliveInside() : IsInside(_player.position);
 
         // 안에 있으면 차오르고, 밖에 있으면 서서히 줄어든다
         float step = Time.deltaTime / _holdTime;
@@ -132,6 +140,26 @@ public class ExitPortal : MonoBehaviour
             Close();
             callback?.Invoke();
         }
+    }
+
+    // 거리의 제곱끼리 비교 (제곱근 계산을 피함)
+    bool IsInside(Vector3 pos)
+    {
+        Vector2 diff = pos - transform.position;
+        return diff.sqrMagnitude <= _radius * _radius;
+    }
+
+    // 쓰러지지 않은 플레이어가 한 명 이상 있고, 그 모두가 포털 안에 있는지
+    bool AllAliveInside()
+    {
+        bool anyAlive = false;
+        foreach (var p in PlayerController.All)
+        {
+            if (p == null || !p.IsAlive) continue;
+            anyAlive = true;
+            if (!IsInside(p.transform.position)) return false;
+        }
+        return anyAlive;
     }
 
     // ── 모양 ─────────────────────────────────────────────────

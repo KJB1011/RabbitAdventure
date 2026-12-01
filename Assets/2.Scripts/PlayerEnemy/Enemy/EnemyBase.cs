@@ -96,15 +96,15 @@ public abstract class EnemyBase : MonoBehaviour
         if (attack != null)
             attack.ClearAll();
 
-        // 마지막 적일 때만: 탄환 전체 제거 + 플레이어 무적
+        // 마지막 적일 때만: 탄환 전체 제거 + 살아 있는 플레이어 모두 무적
         // (듀오처럼 동료가 남아 있으면 동료의 탄과 전투는 그대로 이어진다)
         if (!AnyOtherEnemyAlive())
         {
             VFXManager.Instance.ClearAllBullets();
 
-            var player = FindFirstObjectByType<PlayerController>();
-            if (player != null)
-                player.StartInvincible(5f);
+            foreach (var player in PlayerController.All)
+                if (player != null && player.IsAlive)
+                    player.StartInvincible(5f);
         }
 
         int reward = UnityEngine.Random.Range(_goldRewardMin, _goldRewardMax + 1);

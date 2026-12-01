@@ -58,6 +58,7 @@ public class EnemyWeaver : EnemyController
 
         while (true)
         {
+            ChooseTarget(); // 패턴마다 표적 플레이어를 무작위로 새로 고른다
             if (_patternIndex % 2 == 0) yield return StartCoroutine(PatternWall());
             else yield return StartCoroutine(PatternNeedleAmbush());
 

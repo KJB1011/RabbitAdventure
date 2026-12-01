@@ -51,6 +51,7 @@ public class Enemy_Sniper : EnemyController
         int index = 0;
         while (true)
         {
+            ChooseTarget(); // 패턴마다 표적 플레이어를 무작위로 새로 고른다
             yield return StartCoroutine(MoveToPosition(waypoints[index]));
             yield return new WaitForSeconds(_waitAfterMove);
 

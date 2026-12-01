@@ -98,7 +98,7 @@ public class UIArtifactChoice : MonoBehaviour
         if (_titleText != null) _titleText.text = string.IsNullOrEmpty(title) ? _defaultTitle : title;
 
         // 조작 잠금 (상점과 같은 방식). 닫을 때 원래 상태로 되돌리기 위해 기억해 둔다
-        _player = FindFirstObjectByType<PlayerController>();
+        _player = IngameManager.Instance != null ? IngameManager.Instance.Player : null; // 고르는 이 화면의 플레이어
         if (_player != null)
         {
             _wasControllable = _player.IsControllable;

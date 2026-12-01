@@ -149,23 +149,12 @@ public class ItemPickup : MonoBehaviour
         _isMoving = false;
         _isHeld = false;
 
-        // FindWithTag로 플레이어 루트 오브젝트 찾기
-        var playerObj = GameObject.FindWithTag("Player");
-        if (playerObj != null)
-        {
-            _playerTF = playerObj.transform;
-            // 루트에 없으면 자식/부모까지 탐색
-            _player = playerObj.GetComponent<PlayerController>()
-                   ?? playerObj.GetComponentInChildren<PlayerController>()
-                   ?? playerObj.GetComponentInParent<PlayerController>();
-
-            if (_player == null)
-                Debug.LogWarning("[ItemPickup] PlayerController를 찾지 못했습니다. Player 태그 오브젝트를 확인해주세요.");
-        }
+        // 아이템이 생긴 자리에서 가장 가까운, 쓰러지지 않은 플레이어에게 날아간다 (여러 플레이어 대응)
+        _player = PlayerController.GetNearestAlive(transform.position);
+        if (_player != null)
+            _playerTF = _player.transform;
         else
-        {
-            Debug.LogWarning("[ItemPickup] 'Player' 태그를 가진 오브젝트가 없습니다.");
-        }
+            Debug.LogWarning("[ItemPickup] 아이템을 받을 플레이어가 없습니다.");
 
         StartCoroutine(DelayedMove());
     }

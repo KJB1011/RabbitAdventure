@@ -5,15 +5,16 @@ using UnityEngine;
 using static Defines;
 
 /// <summary>
-/// 플레이어의 "스킬 강화(숙련도)"를 담당하는 컴포넌트. Player 프리팹에 PlayerController와 함께 붙는다.
+/// 토끼 검사 전용 "스킬 강화(숙련도)" 컴포넌트. 토끼 검사 프리팹(Resources/Player)에 RabbitSwordSkills와 함께 붙는다.
+/// (총잡이의 강화는 RabbitGunnerSkills 안에 있다. 다른 캐릭터는 이 컴포넌트를 쓰지 않는다)
 ///
 /// - 어떤 강화를 골랐는지 기억하고(Apply), 강화별 수치를 인스펙터에서 조정할 수 있게 모아 둔다.
-/// - PlayerController는 스킬을 쓸 때 "강화가 있으면 이렇게 해줘"하고 이 컴포넌트의 함수를 부른다.
+/// - PlayerController는 이 컴포넌트를 모른다. PlayerController → RabbitSwordSkills(CharacterSkills 훅) → 여기 순서로 불린다.
 ///   (예: 대쉬 거리 배율, 특수기 동작, 필살기 피해 배율, 받아치기 판정 …)
 /// - 기본기의 모양(찌르기·3연타 등)은 PlayerAttack이 담당하고, 여기서는 쿨타임만 바꾼다.
 /// </summary>
 [RequireComponent(typeof(PlayerController))]
-public class PlayerSkillUpgrades : MonoBehaviour
+public class RabbitSwordUpgrades : MonoBehaviour
 {
     enum SuperStyle { Normal, Charge, Spin, Parry, SwordPlant }
     enum SpecialStyle { Normal, MultiSlash, MoonBlessing, Reflect, Spirit }
@@ -95,6 +96,16 @@ public class PlayerSkillUpgrades : MonoBehaviour
     [SerializeField] int _spiritRequiredHits = 40;       // 필요한 적중 수
 
     PlayerController _player;
+    RabbitSwordSkills _sword; // 특수기 애니메이션(준비 자세·휘두르기)과 필살기 피해를 맡는 검사 스킬
+
+    RabbitSwordSkills Sword
+    {
+        get
+        {
+            if (_sword == null) _sword = GetComponent<RabbitSwordSkills>();
+            return _sword;
+        }
+    }
 
     // 고른 강화
     bool _hasGale, _hasDashEmpower, _hasBlink, _hasShield;
@@ -118,7 +129,7 @@ public class PlayerSkillUpgrades : MonoBehaviour
 
     void Awake() => _player = GetComponent<PlayerController>();
 
-    // ══ PlayerController가 물어보는 값들 ═══════════════════════
+    // ══ RabbitSwordSkills가 물어보는 값들 ══════════════════════
 
     public bool HasBlink => _hasBlink;
     public float DashDistanceRate => _hasGale ? _galeDistanceRate : _hasShield ? _shieldDistanceRate : 1f;
@@ -139,8 +150,11 @@ public class PlayerSkillUpgrades : MonoBehaviour
 
     // ══ 강화 적용 ═══════════════════════════════════════════════
 
-    /// <summary>SkillMasteryManager에서 고른 강화를 켠다 (PlayerController.ApplySkillUpgrade가 넘겨준다)</summary>
-    public void Apply(SkillUpgradeType type)
+    /// <summary>
+    /// SkillMasteryManager에서 고른 강화를 켠다 (PlayerController → RabbitSwordSkills.ApplyUpgrade가 넘겨준다).
+    /// 검사 강화가 아니면 false
+    /// </summary>
+    public bool Apply(SkillUpgradeType type)
     {
         switch (type)
         {
@@ -187,7 +201,11 @@ public class PlayerSkillUpgrades : MonoBehaviour
                 _player.SetSpecialCooldownDuration(0f);
                 _player.RefreshSkillUI(SKILL.SPECIAL);
                 break;
+
+            default:
+                return false;
         }
+        return true;
     }
 
     // ══ 노드 이동·재시작 ═══════════════════════════════════════
@@ -222,7 +240,7 @@ public class PlayerSkillUpgrades : MonoBehaviour
         go = null;
     }
 
-    /// <summary>노드 재시작 시 (PlayerController.ResetState)</summary>
+    /// <summary>노드 재시작 시 (PlayerController.ResetState → RabbitSwordSkills.OnResetState)</summary>
     public void ResetStates()
     {
         OnNodeMove();
@@ -498,8 +516,7 @@ public class PlayerSkillUpgrades : MonoBehaviour
 
         VFXManager.Instance.ClearBulletsInRadius(target, _blinkClearRadius);
         VFXManager.Instance.Play("LightHitVFX", target);    // 반짝 하고 나타난다
-        OnDashFinished();
-        _player.RaiseDashEnded();
+        _player.RaiseDashEnded(); // 대쉬 끝 처리(OnDashFinished)는 이 코루틴이 끝난 뒤 PlayerController가 부른다
 
         // 도착 순간 하얗게 번쩍
         _player.SetFlash(1f);
@@ -513,7 +530,7 @@ public class PlayerSkillUpgrades : MonoBehaviour
 
     // ══ 특수기 ═════════════════════════════════════════════════
 
-    /// <summary>고른 특수기 강화의 동작 (PlayerController가 코루틴으로 실행한다)</summary>
+    /// <summary>고른 특수기 강화의 동작 (RabbitSwordSkills.SuperRoutine이 이어서 실행한다)</summary>
     public IEnumerator SuperRoutine()
     {
         switch (_superStyle)
@@ -531,8 +548,8 @@ public class PlayerSkillUpgrades : MonoBehaviour
     {
         _player.IsAttacking = true;
         _player.BeginEmpoweredAttack();
-        _player.SuperWindup(); // 모으는 동안 준비 자세로 칼을 잡고 있다가
-        _player.SetMoveSpeedRate(_player.SuperChargeSpeedRate);
+        Sword.SuperWindup(); // 모으는 동안 준비 자세로 칼을 잡고 있다가
+        _player.SetMoveSpeedRate(Sword.SuperChargeSpeedRate);
 
         // 모으기 시작: "띵" + 몸에 작은 빛 (단계가 오를수록 소리는 높게, 빛은 크게)
         SoundManager.Instance.PlaySFXPitch("SFX/Gen_ChargeStep", 0.9f, 0.7f);
@@ -570,7 +587,7 @@ public class PlayerSkillUpgrades : MonoBehaviour
         ClearAttached(ref _chargeGlow);
         if (_player.IsGameOver)
         {
-            _player.SuperAnimEnd();
+            Sword.SuperAnimEnd();
             _player.EndAttack();
             yield break;
         }
@@ -578,7 +595,7 @@ public class PlayerSkillUpgrades : MonoBehaviour
         int i = Mathf.Clamp(stage - 1, 0, _chargeDamage.Length - 1);
         _player.SetDamageMultiplier(_chargeDamage[i]);
         bool done = false;
-        _player.SuperSwing(); // 떼는 순간 휘두르기
+        Sword.SuperSwing(); // 떼는 순간 휘두르기
         _player.Attack.SuperAttackStart(() => done = true, _chargeRange[Mathf.Min(i, _chargeRange.Length - 1)]);
         yield return new WaitUntil(() => done);
         _player.SetDamageMultiplier(1f);
@@ -597,7 +614,7 @@ public class PlayerSkillUpgrades : MonoBehaviour
         for (int i = 0; i < _spinCount; i++)
         {
             Vector2 c = transform.position;
-            _player.SuperSwing(); // 한 바퀴마다 휘두르기 모션
+            Sword.SuperSwing(); // 한 바퀴마다 휘두르기 모션
             var vfx = VFXManager.Instance.Play("SpinVFX", c, Quaternion.Euler(0f, 0f, i * 120f));
             if (vfx != null) vfx.transform.localScale = Vector3.one * m;
             // 바퀴마다 조금씩 높아지는 칼 소리 (슝-슝-슝↑)
@@ -617,7 +634,7 @@ public class PlayerSkillUpgrades : MonoBehaviour
         _player.IsAttacking = true;
         _isParrying = true;
         _parrySucceeded = false;
-        _player.SuperWindup(); // 자세를 잡는 동안 칼을 잡고 기다린다
+        Sword.SuperWindup(); // 자세를 잡는 동안 칼을 잡고 기다린다
         _player.SetMoveSpeedRate(_parryMoveRate);
         _player.SetFlash(0.6f);
         SoundManager.Instance.PlaySFXPitch("SFX/Gen_ChargeStep", 0.75f, 0.7f); // 낮은 "띵" = 자세를 잡았다
@@ -647,7 +664,7 @@ public class PlayerSkillUpgrades : MonoBehaviour
             _player.BeginEmpoweredAttack();
             _player.SetDamageMultiplier(_parryCounterRate);
             bool done = false;
-            _player.SuperSwing(); // 받아친 순간 휘두르기
+            Sword.SuperSwing(); // 받아친 순간 휘두르기
             _player.Attack.SuperAttackStart(() => done = true, 1.2f);
             yield return new WaitUntil(() => done);
             _player.SetDamageMultiplier(1f);
@@ -658,7 +675,7 @@ public class PlayerSkillUpgrades : MonoBehaviour
         else
         {
             // 실패: 벌칙이 있으면 쿨타임이 길어진다 (지금은 0 = 그대로). 헛손질 "툭" + "빗나감…"
-            _player.SuperAnimEnd(); // 휘두르지 않고 자세를 푼다
+            Sword.SuperAnimEnd(); // 휘두르지 않고 자세를 푼다
             if (_parryFailPenalty > 0f) _player.ExtendSuperCooldown(_parryFailPenalty);
             SoundManager.Instance.PlaySFXPitch("SFX/Gen_ChargeStep", 0.5f, 0.5f);
             FloatingTextManager.Instance.ShowItemEffect("빗나감…", new Color(0.65f, 0.65f, 0.7f), transform.position);
@@ -668,7 +685,7 @@ public class PlayerSkillUpgrades : MonoBehaviour
         _player.EndAttack();
     }
 
-    /// <summary>PlayerController.DamageTaken에서 호출: 받아치기 자세 중이면 성공 처리하고 true</summary>
+    /// <summary>PlayerController.DamageTaken → RabbitSwordSkills.TryBlockHit에서 호출: 받아치기 자세 중이면 성공 처리하고 true</summary>
     public bool TryParry()
     {
         if (!_isParrying || _player.IsGameOver) return false;
@@ -682,7 +699,7 @@ public class PlayerSkillUpgrades : MonoBehaviour
     {
         _player.IsAttacking = true;
         _player.BeginEmpoweredAttack();
-        _player.SuperSwing(); // 꽂는 순간 내려치기 (휘두르기 프레임부터)
+        Sword.SuperSwing(); // 꽂는 순간 내려치기 (휘두르기 프레임부터)
         SoundManager.Instance.PlaySFX("SFX/Gen_SwordPlant");               // "쿵-징"
         VFXManager.Instance.Play("GroundHitVFX", transform.position);       // 땅이 갈라지는 먼지
         IngameManager.Instance.ShakeCamera(0.1f, 0.1f);
@@ -730,7 +747,7 @@ public class PlayerSkillUpgrades : MonoBehaviour
         {
             yield return new WaitForSecondsRealtime(_multiSlashInterval);
             SoundManager.Instance.PlaySFXPitch("SFX/Player_SwordOneSlash", 1f + 0.08f * i); // 벨 때마다 조금씩 높게
-            if (_player.Skills is RabbitSwordSkills sword) sword.DealSpecialHit(_multiSlashRate); // 연속 일섬은 토끼 검사 필살기 강화
+            if (Sword != null) Sword.DealSpecialHit(_multiSlashRate);
             IngameManager.Instance.ShakeCamera(0.06f, 0.1f);
         }
     }

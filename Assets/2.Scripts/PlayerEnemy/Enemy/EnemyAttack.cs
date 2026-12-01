@@ -33,7 +33,7 @@ public class EnemyAttack : MonoBehaviour
     private readonly List<AreaDamageZone> _allZones = new();     // 생성된 전부 (ClearAll 용)
     private readonly Queue<AreaDamageZone> _idleZones = new();   // 대기 중 (재사용 용)
     private Transform _attackRoot;
-    private EnemyController _owner; // 공격할 때 플레이어 쪽을 바라보게 하려고
+    private EnemyController _owner; // 공격할 때 표적 플레이어 쪽을 바라보게 하려고 (표적 위치도 여기서 읽는다)
 
     void Awake()
     {
@@ -256,11 +256,16 @@ public class EnemyAttack : MonoBehaviour
         });
     }
 
+    /// <summary>이 적이 노리는 표적 플레이어 위치에 범위 공격 (표적이 없으면 바로 완료)</summary>
     public void FireAreaAttackAtPlayer(Vector2 size, System.Action onComplete = null)
     {
-        var playerObj = GameObject.FindWithTag("Player");
-        if (playerObj == null) return;
-        FireAreaAttack(playerObj.transform.position, size, 0f, onComplete);
+        Vector2? target = _owner != null ? _owner.PlayerPos : null;
+        if (!target.HasValue)
+        {
+            onComplete?.Invoke(); // 기다리는 패턴이 멈추지 않게
+            return;
+        }
+        FireAreaAttack(target.Value, size, 0f, onComplete);
     }
 
     public void FireMultiAreaAttack(Vector3[] positions, Vector2 size, System.Action onComplete = null)

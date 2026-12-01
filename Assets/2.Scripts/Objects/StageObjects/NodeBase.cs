@@ -2,7 +2,7 @@
 
 /// <summary>
 /// 모든 노드(전투/상자/상점/보스)의 기본형태
-/// GameManager가 StartNode()를 호출하고, 노드가 끝나면 _onComplete()를 불러서 다음으로 넘어갑니다.
+/// IngameManager가 StartNode()를 호출하고, 노드가 끝나면 _onComplete()를 불러서 다음으로 넘어갑니다.
 /// </summary>
 public abstract class NodeBase : MonoBehaviour
 {

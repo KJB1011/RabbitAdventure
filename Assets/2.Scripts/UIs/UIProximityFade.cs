@@ -57,9 +57,12 @@ public class UIProximityFade : MonoBehaviour
         }
     }
 
+    // 이 화면의 주인인 플레이어(IngameManager.Player)를 기준으로 한다. 없으면 "Player" 태그로 찾는다 (로비 등)
     bool TryFindPlayer()
     {
-        var go = GameObject.FindWithTag("Player");
+        GameObject go = IngameManager.Instance != null && IngameManager.Instance.Player != null
+            ? IngameManager.Instance.Player.gameObject
+            : GameObject.FindWithTag("Player");
         if (go == null) return false;
 
         _player = go.transform;

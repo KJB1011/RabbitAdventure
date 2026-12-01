@@ -2,9 +2,10 @@
 using UnityEngine;
 
 /// <summary>
-/// 플레이어가 보유한 아티팩트를 관리합니다.
+/// 이 화면의 플레이어(IngameManager.Player)가 보유한 아티팩트를 관리합니다.
 /// 아티팩트 획득/제거와 효과 활성화/비활성화를 담당하며,
 /// 효과의 코루틴 실행 주체 역할도 합니다.
+/// (멀티플레이에서는 플레이어마다 자기 화면의 ArtifactManager가 자기 아티팩트를 관리하는 것을 전제로 한다)
 /// </summary>
 public class ArtifactManager : MonoBehaviour
 {
@@ -53,7 +54,7 @@ public class ArtifactManager : MonoBehaviour
     }
 
     /// <summary>
-    /// 아티팩트를 획득합니다. (상점 구매)
+    /// 아티팩트를 획득합니다. (상자 보상 선택 창 UIArtifactChoice, 디버그 버튼)
     /// </summary>
     public bool Acquire(ArtifactSO data)
     {

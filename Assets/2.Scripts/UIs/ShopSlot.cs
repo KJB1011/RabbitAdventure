@@ -162,7 +162,7 @@ public class ShopSlot : MonoBehaviour,
 
     private void ApplyFixedItem()
     {
-        var player = FindFirstObjectByType<PlayerController>();
+        var player = IngameManager.Instance.Player; // 상점을 쓰는 이 화면의 플레이어
         if (player == null) return;
 
         switch (_fixedItem)

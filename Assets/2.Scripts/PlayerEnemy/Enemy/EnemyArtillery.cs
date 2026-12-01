@@ -52,8 +52,11 @@ public class EnemyArtillery : EnemyController
         yield return StartCoroutine(Entrance(_positions[1]));
         while (true)
         {
+            // 패턴마다 표적 플레이어를 무작위로 새로 고른다
+            ChooseTarget();
             yield return StartCoroutine(ChaseBarrage());
             yield return new WaitForSeconds(0.5f);
+            ChooseTarget();
             yield return StartCoroutine(FanShot());
             yield return new WaitForSeconds(0.5f);
         }

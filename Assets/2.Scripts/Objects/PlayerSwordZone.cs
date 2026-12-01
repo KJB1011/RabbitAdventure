@@ -13,10 +13,10 @@ public class PlayerSwordZone : MonoBehaviour
     [SerializeField] SpriteRenderer _ring;    // 범위 표시 원 (반경 1짜리 그림을 크기로 맞춘다)
     [SerializeField] Color _ringColor = new Color(1f, 0.85f, 0.4f, 0.35f);
 
-    PlayerSkillUpgrades _owner;   // 범위 피해(HitArea)를 대신 넣어 줄 플레이어 강화 컴포넌트
+    RabbitSwordUpgrades _owner;   // 범위 피해(HitArea)를 대신 넣어 줄 검사 강화 컴포넌트
     float _radius, _duration, _interval, _damageRate, _extraRate;
 
-    public void Begin(PlayerSkillUpgrades owner, float radius, float duration, float interval, float damageRate, float extraRate)
+    public void Begin(RabbitSwordUpgrades owner, float radius, float duration, float interval, float damageRate, float extraRate)
     {
         _owner = owner;
         _radius = radius;

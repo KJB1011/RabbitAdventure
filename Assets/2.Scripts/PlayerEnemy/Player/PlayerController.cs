@@ -6,12 +6,71 @@ using UnityEngine.InputSystem;
 using static Defines;
 
 /// <summary>
-/// 플레이어의 이동, 4가지 스킬(기본기·회피기·특수기·필살기), 체력, 쿨타임을 담당한다.
-/// 스킬 강화(숙련도)는 PlayerSkillUpgrades 컴포넌트가 담당하고,
-/// 여기서는 스킬을 쓸 때 "강화가 있으면 이렇게 해줘"하고 그 컴포넌트에 물어본다. (_upgrades)
+/// 플레이어의 이동, 4가지 스킬(기본기·회피기·특수기·필살기)의 입력과 쿨타임, 체력, 무적, 쓰러짐을 담당한다.
+/// 캐릭터마다 다른 부분(스킬 동작, 숙련도 강화, 회피기·피격 때 덧붙는 효과)은
+/// 같은 오브젝트의 CharacterSkills(RabbitSwordSkills, RabbitGunnerSkills)에 물어본다. (_skills)
+///
+/// 여러 플레이어: 켜져 있는 플레이어는 모두 PlayerController.All에 등록된다.
+/// 적의 표적 고르기(GetRandomAlive), 전멸 판정(AnyAlive) 등은 이 목록을 쓴다.
+/// 한 명이 쓰러져도 다른 플레이어가 살아 있으면 게임은 계속된다 (IngameManager.OnPlayerDowned).
 /// </summary>
 public class PlayerController : MonoBehaviour
 {
+    // ── 여러 플레이어 목록 ─────────────────────────────────────
+    static readonly System.Collections.Generic.List<PlayerController> _all = new();
+
+    /// <summary>지금 씬에 켜져 있는 모든 플레이어 (쓰러진 플레이어 포함)</summary>
+    public static System.Collections.Generic.IReadOnlyList<PlayerController> All => _all;
+
+    /// <summary>쓰러지지 않은 플레이어가 한 명이라도 있는지</summary>
+    public static bool AnyAlive
+    {
+        get
+        {
+            foreach (var p in _all)
+                if (p != null && p.IsAlive) return true;
+            return false;
+        }
+    }
+
+    /// <summary>쓰러지지 않은 플레이어 중 무작위 한 명 (없으면 null). 적이 표적을 고를 때 쓴다</summary>
+    public static PlayerController GetRandomAlive()
+    {
+        int count = 0;
+        foreach (var p in _all)
+            if (p != null && p.IsAlive) count++;
+        if (count == 0) return null;
+
+        int pick = Random.Range(0, count);
+        foreach (var p in _all)
+        {
+            if (p == null || !p.IsAlive) continue;
+            if (pick-- == 0) return p;
+        }
+        return null;
+    }
+
+    /// <summary>pos에서 가장 가까운, 쓰러지지 않은 플레이어 (없으면 null)</summary>
+    public static PlayerController GetNearestAlive(Vector2 pos)
+    {
+        PlayerController best = null;
+        float bestDist = float.MaxValue;
+        foreach (var p in _all)
+        {
+            if (p == null || !p.IsAlive) continue;
+            float d = ((Vector2)p.transform.position - pos).sqrMagnitude;
+            if (d < bestDist) { bestDist = d; best = p; }
+        }
+        return best;
+    }
+
+    void OnEnable()
+    {
+        if (!_all.Contains(this)) _all.Add(this);
+    }
+
+    void OnDisable() => _all.Remove(this);
+
     [SerializeField] float _dashDistance = 4f;
     [SerializeField] float _dashDuration = 1f;
     [SerializeField] AnimationCurve _dashCurve = AnimationCurve.EaseInOut(0, 0, 1, 1);
@@ -23,7 +82,6 @@ public class PlayerController : MonoBehaviour
 
     [Header("캐릭터 능력치")]
     [SerializeField] float _speed = 1f;
-    [SerializeField, Range(0f, 1f)] float _superChargeSpeedRate = 0.5f; // 특수기 차징 중 이동속도 배율 (0.5 = 절반)
     [SerializeField] int _hp = 10;
     [SerializeField] int _maxHp = 10;
     [SerializeField] float _atk;
@@ -51,8 +109,7 @@ public class PlayerController : MonoBehaviour
     TrailRenderer _trailRenderer;
     SpriteRenderer _spriteRenderer;
     Animator _animController;
-    PlayerSkillUpgrades _upgrades;
-    CharacterSkills _skills;   // 캐릭터마다 다른 기본기·특수기·필살기
+    CharacterSkills _skills;   // 캐릭터마다 다른 기본기·특수기·필살기와 숙련도 강화
 
     // 흰색 플래시 (PlayerShaderGraph의 _FlashAmount 제어)
     static readonly int FlashAmountId = Shader.PropertyToID("_FlashAmount");
@@ -61,7 +118,8 @@ public class PlayerController : MonoBehaviour
     Vector2 _dir;
     bool _isDashing = false;
     bool _isAttack = false;
-    bool _isGameOver = false;
+    bool _isGameOver = false; // 조작할 수 없는 상태 (쓰러졌거나, 게임이 끝났거나)
+    bool _isDead = false;     // HP가 0이 되어 쓰러진 상태 (부활·노드 재시작 전까지)
     bool _isControllable = true;
     bool _boundaryEnabled = true;
 
@@ -113,15 +171,15 @@ public class PlayerController : MonoBehaviour
     // 회피기는 충전이 하나라도 남아 있으면 "사용 가능"으로 보여준다
     public float SubSkillCooldownRatio => _dashCharges > 0 || _subSkillCooldownDuration <= 0 ? 0 : Mathf.Clamp01(_subSkillCooldown / _subSkillCooldownDuration);
     public float SuperSkillCooldownRatio => _superSkillCooldownDuration <= 0 ? 0 : Mathf.Clamp01(_superSkillCooldown / _superSkillCooldownDuration);
-    // 필살기 강화(투지 충전)면 쿨타임 대신 게이지가 덜 찬 만큼 가린다
-    public float SpecialSkillCooldownRatio => _upgrades != null && _upgrades.UsesSpiritGauge ? _upgrades.SpiritShadow
+    // 필살기가 게이지 충전식이면(검사 투지 충전) 쿨타임 대신 게이지가 덜 찬 만큼 가린다
+    public float SpecialSkillCooldownRatio => _skills != null && _skills.UsesSpecialGauge ? _skills.SpecialGaugeShadow
         : _specialSkillCooldownDuration <= 0 ? 0 : Mathf.Clamp01(_specialSkillCooldown / _specialSkillCooldownDuration);
 
     // 남은 쿨타임 (초, 0 이상)
     public float MainSkillCooldownLeft => Mathf.Max(0f, _mainSkillCooldown);
     public float SubSkillCooldownLeft => _dashCharges > 0 ? 0f : Mathf.Max(0f, _subSkillCooldown);
     public float SuperSkillCooldownLeft => Mathf.Max(0f, _superSkillCooldown);
-    public float SpecialSkillCooldownLeft => _upgrades != null && _upgrades.UsesSpiritGauge ? _upgrades.SpiritHitsLeft // 투지 충전: 남은 타수
+    public float SpecialSkillCooldownLeft => _skills != null && _skills.UsesSpecialGauge ? _skills.SpecialGaugeLeft // 게이지식: 남은 양 (투지 충전: 남은 타수)
         : Mathf.Max(0f, _specialSkillCooldown);
     public int DashCharges => _dashCharges;
     public int MaxDashCharges => _maxDashCharges;
@@ -147,7 +205,7 @@ public class PlayerController : MonoBehaviour
     // EnemyHitbox 등에서 플레이어 공격 적중 시 호출
     public void NotifyAttackHit(EnemyBase target, AttackType type)
     {
-        _upgrades.OnEnemyHit(); // 필살기 강화(투지 충전): 적을 맞힐 때마다 게이지
+        _skills.OnEnemyHit(); // 캐릭터별 (검사 투지 충전: 적을 맞힐 때마다 게이지)
 
         // 회피기 강화(도약의 일격)로 강해진 공격이 맞으면 노란 타격 이펙트를 하나 더
         if (_attackEmpowerRate > 1f && target != null)
@@ -192,6 +250,7 @@ public class PlayerController : MonoBehaviour
     {
         _isFacingLocked = false;
     }
+    /// <summary>게임이 끝나 더 이상 조작할 수 없게 한다 (마지막 노드를 마쳤을 때)</summary>
     public void GameOver()
     {
         _isGameOver = true;
@@ -223,8 +282,6 @@ public class PlayerController : MonoBehaviour
         _spriteRenderer.flipX = true;
         _animController = transform.GetChild(0).GetComponent<Animator>();
         _flashBlock = new MaterialPropertyBlock();
-        _upgrades = GetComponent<PlayerSkillUpgrades>();
-        if (_upgrades == null) _upgrades = gameObject.AddComponent<PlayerSkillUpgrades>(); // 프리팹에 없으면 기본값으로 추가
         _skills = GetComponent<CharacterSkills>();
         if (_skills == null) _skills = gameObject.AddComponent<RabbitSwordSkills>();     // 없으면 토끼 검사로
 
@@ -358,10 +415,10 @@ public class PlayerController : MonoBehaviour
         if (_specialSkillCooldown > 0) return;
         if (_isAttack) return;
 
-        // 투지 충전: 쿨타임 대신 게이지가 가득일 때만 쓸 수 있다
-        if (_upgrades.UsesSpiritGauge)
+        // 게이지 충전식(검사 투지 충전): 쿨타임 대신 게이지가 가득일 때만 쓸 수 있다
+        if (_skills.UsesSpecialGauge)
         {
-            if (!_upgrades.TryUseSpiritGauge()) return;
+            if (!_skills.TryUseSpecialGauge()) return;
         }
         else
         {
@@ -390,13 +447,7 @@ public class PlayerController : MonoBehaviour
         // 진행 중인 스킬 강제 중단 + 상태 초기화
         StopAllCoroutines(); // 특수기, 대쉬 등 모든 코루틴 중단
         _playerAttack.ForceStop();
-
-        // 특수기 준비 자세에서 붙잡혀 있었다면 풀고 기본 자세로
-        bool wasHoldingSuper = _superHolding;
-        StopSuperHold();
-        if (wasHoldingSuper) _animController.Play("Idle", 0, 0f);
-        _upgrades.OnNodeMove(); // 강화 쪽 코루틴·버프도 정리
-        _skills.OnNodeMove();
+        _skills.OnNodeMove(); // 캐릭터별 정리 (검사: 특수기 준비 자세 풀기, 강화 코루틴·버프 정리)
 
         _isAttack = false;
         _isDashing = false;
@@ -466,13 +517,24 @@ public class PlayerController : MonoBehaviour
         _uiPlayerSkill.SetCoolDown(Defines.SKILL.SPECIAL, 0f);
     }
 
-    // 노드 재시작용 초기화
-    public void ResetState()
+    // 노드 재시작용 초기화 (HP 가득)
+    public void ResetState() => ResetState(_maxHp);
+
+    /// <summary>쓰러진 플레이어를 hp만큼의 체력으로 일으킨다 (노드를 클리어했을 때. 일어나서 출구 포털로 걸어갈 수 있다)</summary>
+    public void Revive(int hp)
     {
-        _hp = _maxHp;
+        if (!_isDead) return;
+        ResetState(Mathf.Clamp(hp, 1, _maxHp));
+        VFXManager.Instance.Play("LightHitVFX", transform.position); // 반짝 하고 일어난다
+    }
+
+    void ResetState(int hp)
+    {
+        _hp = hp;
         _isAttack = false;
         _isDashing = false;
         _isGameOver = false;
+        _isDead = false;
         _invincibleCount = 0;
         _damageMultiplier = 1f;
         _attackEmpowerRate = 1f;
@@ -485,12 +547,10 @@ public class PlayerController : MonoBehaviour
 
         // 쓰러진 모습에서 기본 자세로 되돌린다
         _animController.ResetTrigger("isDead");
-        StopSuperHold();
         _animController.Play("Idle", 0, 0f);
 
         ResetCooldowns();
-        _upgrades.ResetStates(); // 받아치기 자세, 투지 게이지, 다음 공격 강화 등
-        _skills.OnResetState();  // 캐릭터별 (총잡이: 탄창 채우기, 쌍권총 끝내기)
+        _skills.OnResetState();  // 캐릭터별 (검사: 받아치기 자세·투지 게이지·다음 공격 강화 / 총잡이: 탄창 채우기, 쌍권총 끝내기)
 
         // HP 텍스트 갱신
         if (_hpTxt != null)
@@ -581,7 +641,7 @@ public class PlayerController : MonoBehaviour
     {
         LastHitParried = false;
         if (IsInvincible || _isGameOver) return false;
-        if (_upgrades.TryParry()) // 특수기 강화(받아치기): 자세 중이면 피해 대신 반격 (탄환은 사라진다)
+        if (_skills.TryBlockHit()) // 캐릭터별 막기 (검사 받아치기: 자세 중이면 피해 대신 반격, 탄환은 사라진다)
         {
             LastHitParried = true;
             return true;
@@ -595,9 +655,7 @@ public class PlayerController : MonoBehaviour
 
         if (_hp <= 0)
         {
-            _isGameOver = true;
-            _animController.SetTrigger("isDead"); // 쓰러지는 애니메이션 (Any State에서 바로 전환)
-            StartCoroutine(GameOverRoutine());
+            Die();
             return true;
         }
 
@@ -605,37 +663,31 @@ public class PlayerController : MonoBehaviour
         return true;
     }
 
-    private IEnumerator GameOverRoutine()
+    // 쓰러짐: 이 플레이어만 멈춘다. 전멸인지(게임오버) 판단과 연출은 IngameManager가 맡는다
+    void Die()
     {
-        yield return new WaitForSecondsRealtime(0.5f);
+        _isDead = true;
+        _isGameOver = true;
 
-        // 카메라 줌인
-        var cam = Camera.main;
-        if (cam != null)
-        {
-            // 흔들리는 중이었다면 즉시 끝내서 원래 위치로 되돌린 뒤 줌인 (두 연출이 위치를 다투지 않게)
-            DOTween.Complete(IngameManager.CamShakeId);
+        // 진행 중이던 스킬·대쉬·무적 깜빡임을 모두 멈추고 상태를 정리한다
+        // (멈추지 않으면 끝나는 순간 히트박스를 다시 켜서, 쓰러진 플레이어가 탄환을 막아 버린다)
+        StopAllCoroutines();
+        _playerAttack.ForceStop();
+        _skills.OnResetState(); // 캐릭터별 진행 중인 스킬도 끊는다 (총잡이 개틀링·쌍권총 등)
+        _isAttack = false;
+        _isDashing = false;
+        _invincibleCount = 0;
+        _damageMultiplier = 1f;
+        _attackEmpowerRate = 1f;
+        _moveSpeedRate = 1f;
+        SetFlash(0f);
+        _spriteRenderer.enabled = true;
+        _trailRenderer.enabled = false;
+        _playerHitBox.enabled = false;        // 쓰러진 플레이어는 더 맞지 않는다
 
-            float zoomDuration = 1.5f;
-            Vector3 targetPos = new Vector3(
-                transform.position.x,
-                transform.position.y,
-                cam.transform.position.z);
+        _animController.SetTrigger("isDead"); // 쓰러지는 애니메이션 (Any State에서 바로 전환)
 
-            cam.transform.DOMove(targetPos, zoomDuration)
-                         .SetEase(Ease.InOutQuad)
-                         .SetUpdate(true); // timeScale 0이어도 동작
-
-            cam.DOOrthoSize(cam.orthographicSize * 0.4f, zoomDuration)
-               .SetEase(Ease.InOutQuad)
-               .SetUpdate(true);
-
-            yield return new WaitForSecondsRealtime(zoomDuration);
-        }
-
-        Time.timeScale = 0f;
-
-        IngameManager.Instance.ShowGameover();
+        if (IngameManager.Instance != null) IngameManager.Instance.OnPlayerDowned(this);
     }
 
     // ── 피격 무적 + 깜빡임 ───────────────────────────────────
@@ -662,17 +714,17 @@ public class PlayerController : MonoBehaviour
 
     // ── 스킬 강화 (숙련도) ──────────────────────────────────
     /// <summary>
-    /// SkillMasteryManager에서 고른 강화를 켠다.
-    /// 캐릭터 전용 강화(총잡이 등)는 CharacterSkills가, 나머지(토끼 검사)는 PlayerSkillUpgrades가 처리
+    /// SkillMasteryManager에서 고른 강화를 켠다. 실제 동작은 캐릭터별 CharacterSkills가 처리
+    /// (토끼 검사: RabbitSwordSkills → RabbitSwordUpgrades, 토끼 총잡이: RabbitGunnerSkills)
     /// </summary>
     public void ApplySkillUpgrade(SkillUpgradeType type)
     {
         if (_skills != null && _skills.ApplyUpgrade(type)) return;
-        _upgrades.Apply(type);
+        Debug.LogWarning($"[PlayerController] {name}의 캐릭터가 처리하지 않는 강화입니다: {type}");
     }
 
-    // ── PlayerSkillUpgrades가 쓰는 함수들 ────────────────────
-    // (강화 컴포넌트가 플레이어 상태를 바꿀 때는 private 변수를 직접 건드리지 않고 이 함수들을 거친다)
+    // ── 캐릭터 스킬·강화가 쓰는 함수들 ─────────────────────────
+    // (CharacterSkills·강화 컴포넌트가 플레이어 상태를 바꿀 때는 private 변수를 직접 건드리지 않고 이 함수들을 거친다)
 
     public PlayerAttack Attack => _playerAttack;
     public CharacterSkills Skills => _skills;
@@ -693,12 +745,16 @@ public class PlayerController : MonoBehaviour
     public SpriteRenderer CharSprite => _spriteRenderer;
     /// <summary>플레이어 그림의 애니메이터 (히트스톱 때 때린 플레이어의 동작만 잠깐 멈추는 데 사용)</summary>
     public Animator Anim => _animController;
+    /// <summary>조작할 수 없는 상태인지 (쓰러졌거나 게임이 끝났거나)</summary>
     public bool IsGameOver => _isGameOver;
+    /// <summary>HP가 0이 되어 쓰러졌는지</summary>
+    public bool IsDead => _isDead;
+    /// <summary>쓰러지지 않았는지 (적의 표적·전멸 판정 기준)</summary>
+    public bool IsAlive => !_isDead;
     public bool IsAttacking { get => _isAttack; set => _isAttack = value; }
     public bool IsSuperKeyHeld => _superSkillAction != null && _superSkillAction.IsPressed();
     public bool IsAttackKeyHeld => _attackAction != null && _attackAction.IsPressed(); // 총잡이 차지샷
     public bool IsDashKeyHeld => _dashAction != null && _dashAction.IsPressed();       // 차지 중 구르기로 취소
-    public float SuperChargeSpeedRate => _superChargeSpeedRate;
     public float DashDistance => _dashDistance;
     public float ExtraDashInvincibleTime => _extraDashInvincibleTime;
 
@@ -706,66 +762,10 @@ public class PlayerController : MonoBehaviour
     public void SetDamageMultiplier(float multiplier) => _damageMultiplier = multiplier;
     public void PlayAnim(string trigger) => _animController.SetTrigger(trigger);
 
-    // ── 특수기 애니메이션: 준비 자세(칼을 잡고 뒤로) → 휘두르기 ─────────────
-    // 특수기 클립(Super)은 0 ~ 약 0.42초가 준비 자세, 그 뒤가 휘두르기(흰 궤적이 나오는 프레임).
-    // 특수기마다 실제로 베는 순간이 다르므로, 준비 자세의 마지막 프레임에서 붙잡아 두었다가
-    // 베는 순간 SuperSwing으로 휘두르기 프레임부터 재생해서 모션과 판정을 맞춘다.
-    // (붙잡을 때 Animator.speed를 바꾸지 않고 같은 프레임을 다시 지정한다 → 히트스톱의 speed 조절과 부딪히지 않게)
+    // (검사 특수기의 준비 자세·휘두르기 애니메이션은 RabbitSwordSkills로 옮겼다)
 
-    const string SuperStateName = "Super";
-    [Header("특수기 애니메이션 타이밍 (Super 클립 기준)")]
-    [SerializeField] float _superClipLength = 0.75f;   // 클립 길이 (12fps × 9프레임)
-    [SerializeField] float _superSwingTime = 0.4167f;  // 휘두르기가 시작되는 시간 (5번째 키 = 흰 궤적 프레임)
-    [SerializeField] float _superHoldTime = 0.4f;      // 준비 자세를 붙잡아 둘 시간 (휘두르기 직전 프레임)
-
-    Coroutine _superHoldRoutine;
-    bool _superHolding;
-
-    /// <summary>특수기 준비 자세: 칼을 잡고 들어 올린 뒤, SuperSwing이 불릴 때까지 마지막 준비 프레임에서 기다린다</summary>
-    public void SuperWindup()
-    {
-        StopSuperHold();
-        _animController.Play(SuperStateName, 0, 0f);
-        _superHolding = true;
-        _superHoldRoutine = StartCoroutine(SuperHoldRoutine());
-    }
-
-    /// <summary>특수기 휘두르기: 휘두르기 프레임부터 재생 (끝나면 애니메이터가 알아서 Idle로)</summary>
-    public void SuperSwing()
-    {
-        StopSuperHold();
-        _animController.Play(SuperStateName, 0, Mathf.Clamp01(_superSwingTime / _superClipLength));
-    }
-
-    /// <summary>휘두르지 않고 끝낼 때 (받아치기 실패, 게임오버 등): 기본 자세로</summary>
-    public void SuperAnimEnd()
-    {
-        StopSuperHold();
-        _animController.Play("Idle", 0, 0f);
-    }
-
-    IEnumerator SuperHoldRoutine()
-    {
-        float hold = Mathf.Clamp01(_superHoldTime / _superClipLength);
-        while (_superHolding)
-        {
-            var state = _animController.GetCurrentAnimatorStateInfo(0);
-            // 준비 자세 끝에 닿으면 그 프레임에 고정 (애니메이션 계산 전에 매 프레임 다시 지정)
-            if (state.IsName(SuperStateName) && state.normalizedTime >= hold)
-                _animController.Play(SuperStateName, 0, hold);
-            yield return null;
-        }
-    }
-
-    void StopSuperHold()
-    {
-        _superHolding = false;
-        if (_superHoldRoutine != null) StopCoroutine(_superHoldRoutine);
-        _superHoldRoutine = null;
-    }
-
-    /// <summary>공격을 시작할 때: "다음 공격 강화"가 준비돼 있으면 이번 공격에 적용</summary>
-    public void BeginEmpoweredAttack() => _attackEmpowerRate = _upgrades.ConsumeAttackEmpower();
+    /// <summary>공격을 시작할 때: "다음 공격 강화"가 준비돼 있으면 이번 공격에 적용 (캐릭터별, 검사 도약의 일격)</summary>
+    public void BeginEmpoweredAttack() => _attackEmpowerRate = _skills.ConsumeAttackEmpower();
 
     /// <summary>공격이 끝났을 때: 공격 중 상태와 강화 배율을 원래대로</summary>
     public void EndAttack()
@@ -854,10 +854,10 @@ public class PlayerController : MonoBehaviour
     // ── 회피기 ──────────────────────────────────────────────
     IEnumerator DashRoutine()
     {
-        // 회피기 강화(순간이동): 미끄러지지 않고 바로 이동한다
-        if (_upgrades.HasBlink)
+        // 캐릭터가 회피기를 통째로 바꾸는 경우 (예: 순간이동 강화 — 미끄러지지 않고 바로 이동한다)
+        if (_skills.OverridesDash)
         {
-            yield return StartCoroutine(_upgrades.BlinkRoutine());
+            yield return StartCoroutine(_skills.DashOverrideRoutine());
             _skills.OnDashFinished();
             yield break;
         }
@@ -868,11 +868,10 @@ public class PlayerController : MonoBehaviour
         _trailRenderer.enabled = true;
 
         OnDashStarted?.Invoke();
-        _upgrades.OnDashBegin();
 
-        // 질풍베기 강화면 더 빠르고 조금 더 멀리
-        float maxDistance = _dashDistance * _upgrades.DashDistanceRate;
-        float duration = _dashDuration * _upgrades.DashDurationRate;
+        // 캐릭터별 배율 (검사 질풍베기: 더 빠르고 조금 더 멀리 / 방패 돌진: 짧고 빠르게)
+        float maxDistance = _dashDistance * _skills.DashDistanceRate;
+        float duration = _dashDuration * _skills.DashDurationRate;
 
         Vector2 startPos = transform.position;
         Vector2 mouseWorldPos = Utils.GetMousePos();
@@ -887,8 +886,8 @@ public class PlayerController : MonoBehaviour
             finalDashDistance = maxDistance;
         }
         Vector2 targetPos = startPos + dashDirection * finalDashDistance;
-        _skills.OnDashStarted(startPos); // 캐릭터별 (총잡이: 산탄, 탄피 폭탄)
-        _upgrades.OnDashAim(dashDirection); // 방패 돌진: 방패를 돌진 방향 앞에 든다
+        _skills.OnDashStarted(startPos);  // 캐릭터별 (총잡이: 산탄, 탄피 폭탄 / 검사: 질풍베기 준비)
+        _skills.OnDashAim(dashDirection); // 캐릭터별 (검사 방패 돌진: 방패를 돌진 방향 앞에 든다)
 
         _animController.SetTrigger("isDash");
         SoundManager.Instance.PlaySFX("SFX/Player_Dash");
@@ -909,7 +908,7 @@ public class PlayerController : MonoBehaviour
                 );
             }
 
-            _upgrades.OnDashMoving(); // 질풍베기: 지나가는 자리의 적을 벤다
+            _skills.OnDashMoving(); // 캐릭터별 (검사 질풍베기: 지나가는 자리의 적을 벤다)
 
             if (Vector2.Distance(startPos, transform.position) >= finalDashDistance * 0.95f)
                 break;
@@ -919,8 +918,7 @@ public class PlayerController : MonoBehaviour
 
         _trailRenderer.enabled = false;
         _isDashing = false;
-        _upgrades.OnDashFinished(); // 도약의 일격: 다음 공격 강화 준비
-        _skills.OnDashFinished();   // 캐릭터별 (총잡이: 재장전)
+        _skills.OnDashFinished();   // 캐릭터별 (총잡이: 재장전 / 검사: 도약의 일격 준비, 방패 내리기)
         OnDashEnded?.Invoke();
 
         if (_extraDashInvincibleTime > 0)

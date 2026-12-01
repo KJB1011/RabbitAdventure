@@ -53,11 +53,15 @@ public class EnemyVanguard : EnemyController
         yield return StartCoroutine(Entrance(new Vector2(4f, -1.5f)));
         while (true)
         {
+            // 패턴마다 표적 플레이어를 무작위로 새로 고른다 (할퀴기 2연속은 같은 표적)
+            ChooseTarget();
             yield return StartCoroutine(Charge());
             yield return new WaitForSeconds(0.5f);
+            ChooseTarget();
             yield return StartCoroutine(Claw());
             yield return StartCoroutine(Claw());
             yield return new WaitForSeconds(0.5f);
+            ChooseTarget();
             yield return StartCoroutine(Shockwave());
             yield return new WaitForSeconds(0.5f);
         }

@@ -35,6 +35,7 @@ public class Enemy_Chaser : EnemyController
 
         while (true)
         {
+            ChooseTarget(); // 패턴마다 표적 플레이어를 무작위로 새로 고른다
             if (_patternCount % 2 == 0)
                 yield return StartCoroutine(PatternDash()); // 돌진 + 탄막
             else
