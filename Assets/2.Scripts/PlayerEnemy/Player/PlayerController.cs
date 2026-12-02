@@ -385,6 +385,7 @@ public class PlayerController : MonoBehaviour
         if (_isDashing) return;
         if (_isAttack) return;
         if (_dashCharges <= 0) return;
+        if (!_skills.CanUseDash) return; // 캐릭터별 조건 (마법사: 마나)
 
         _dashCharges--;
         if (_subSkillCooldown <= 0) // 충전 중이 아니었다면 충전 시작
@@ -743,6 +744,8 @@ public class PlayerController : MonoBehaviour
         if (_invincibleCount <= 0) _playerHitBox.enabled = true;
     }
     public SpriteRenderer CharSprite => _spriteRenderer;
+    /// <summary>머리 위 HP 숫자 (마법사 마나 게이지를 이 바로 아래에 붙인다)</summary>
+    public TextMeshProUGUI HpText => _hpTxt;
     /// <summary>플레이어 그림의 애니메이터 (히트스톱 때 때린 플레이어의 동작만 잠깐 멈추는 데 사용)</summary>
     public Animator Anim => _animController;
     /// <summary>조작할 수 없는 상태인지 (쓰러졌거나 게임이 끝났거나)</summary>

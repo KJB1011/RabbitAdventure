@@ -8,6 +8,7 @@ using static Defines;
 /// 플레이어 프리팹에 PlayerController와 함께 붙이고, 캐릭터별로 이 클래스를 상속해서 만든다.
 ///   - RabbitSwordSkills  : 토끼 검사 (강화 동작은 같은 오브젝트의 RabbitSwordUpgrades)
 ///   - RabbitGunnerSkills : 토끼 총잡이 (강화 동작도 이 클래스 안에)
+///   - RabbitMageSkills   : 토끼 마법사 (마나로 스킬을 쓴다)
 ///
 /// PlayerController가 맡는 것 : 이동, HP, 쿨타임, 입력, 회피기(구르기)의 공통 동작, 무적, 쓰러짐
 /// 이 클래스가 맡는 것        : 기본기·특수기·필살기를 "어떻게" 쓰는지 + 회피기·피격·적중 때 캐릭터별로 덧붙는 효과
@@ -68,6 +69,8 @@ public abstract class CharacterSkills : MonoBehaviour
     public virtual bool TryUseSpecialGauge() => true;
 
     // ── 회피기 (공통 동작 + 캐릭터별 추가 효과) ──
+    /// <summary>지금 회피기를 쓸 수 있는지 (충전·쿨타임과 별개로. 마법사: 마나가 충분할 때)</summary>
+    public virtual bool CanUseDash => true;
     /// <summary>회피기 거리 배율 (검사 질풍베기·방패 돌진)</summary>
     public virtual float DashDistanceRate => 1f;
     /// <summary>회피기 시간 배율 (작을수록 빠름)</summary>
