@@ -89,6 +89,19 @@ public class Defines
         GunGatling = 31,          // 당근 개틀링: 총알 무제한, 꾹 눌러 예열 후 연사 (특수기 사용 불가)
         GunAirstrike = 32,        // 당근 폭격: 커서 위치에 3초 동안 포탄이 쏟아짐
 
+        // ══ 토끼 마법사 (RabbitMageSkills에서 처리) ══
+        // ── 기본기 ──
+        MageManaDrain = 33,       // 마나 흡수
+        MageEnergyBolt = 34,      // 에너지 볼트
+        MageCombo = 35,           // 연속 적중
+        MageSeeker = 36,          // 추적 마법
+        // ── 회피기 ──
+        MageArcaneHaste = 37,     // 비전 가속
+        MageTeleportMastery = 38, // 텔레포트 마스터리
+        MageWisp = 39,            // 위습 소환 (텔레포트 대신)
+        MageMoodSwing = 40,       // 기분 전환
+        // (41~48: 마법사 특수기·필살기 강화 자리)
+
         // ══ 보관 (지금은 어느 캐릭터 목록에도 없음) ══
         DashBlink = 100,          // 순간이동: 즉시 이동 + 도착 지점 주변 탄환 제거 (나중에 마법사 토끼용)
     }

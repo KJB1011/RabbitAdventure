@@ -333,7 +333,7 @@ public class PlayerController : MonoBehaviour
             _playerAttack.transform.right = dir;
 
         if (!_isDashing && _isControllable && !_isGameOver)
-            transform.Translate(_dir * _speed * _moveSpeedRate * Time.deltaTime);
+            transform.Translate(_dir * _speed * _moveSpeedRate * SpeedModifierProduct * Time.deltaTime);
 
         if (_boundaryEnabled)
         {
@@ -744,8 +744,6 @@ public class PlayerController : MonoBehaviour
         if (_invincibleCount <= 0) _playerHitBox.enabled = true;
     }
     public SpriteRenderer CharSprite => _spriteRenderer;
-    /// <summary>머리 위 HP 숫자 (마법사 마나 게이지를 이 바로 아래에 붙인다)</summary>
-    public TextMeshProUGUI HpText => _hpTxt;
     /// <summary>플레이어 그림의 애니메이터 (히트스톱 때 때린 플레이어의 동작만 잠깐 멈추는 데 사용)</summary>
     public Animator Anim => _animController;
     /// <summary>조작할 수 없는 상태인지 (쓰러졌거나 게임이 끝났거나)</summary>
@@ -762,6 +760,24 @@ public class PlayerController : MonoBehaviour
     public float ExtraDashInvincibleTime => _extraDashInvincibleTime;
 
     public void SetMoveSpeedRate(float rate) => _moveSpeedRate = rate;
+
+    // ── 이동속도 배율 (여러 효과가 겹쳐도 서로 덮어쓰지 않게 이름표별로 곱한다) ──
+    // SetMoveSpeedRate는 스킬 하나가 "지금 느려짐"을 직접 켜고 끄는 용도, 이쪽은 버프·디버프처럼 따로 겹치는 효과용
+    readonly System.Collections.Generic.Dictionary<object, float> _speedModifiers = new();
+    float SpeedModifierProduct
+    {
+        get
+        {
+            float m = 1f;
+            foreach (var v in _speedModifiers.Values) m *= v;
+            return m;
+        }
+    }
+    /// <summary>key 이름표로 이동속도 배율을 켠다 (같은 key로 다시 부르면 값만 바뀐다)</summary>
+    public void SetSpeedModifier(object key, float multiplier) => _speedModifiers[key] = multiplier;
+    /// <summary>key 이름표의 이동속도 배율을 끈다</summary>
+    public void ClearSpeedModifier(object key) => _speedModifiers.Remove(key);
+
     public void SetDamageMultiplier(float multiplier) => _damageMultiplier = multiplier;
     public void PlayAnim(string trigger) => _animController.SetTrigger(trigger);
 
@@ -777,9 +793,20 @@ public class PlayerController : MonoBehaviour
         _attackEmpowerRate = 1f;
     }
 
+    /// <summary>기본기 쿨타임을 지금부터 다시 시작 (차징 후 발사하는 기본기: 쏜 순간부터 쿨타임이 돌게)</summary>
+    public void RestartMainCooldown()
+    {
+        _mainSkillCooldown = _mainSkillCooldownDuration * _skills.BasicCooldownScale;
+        RefreshSkillUI(SKILL.MAIN);
+    }
+
     /// <summary>기본기 쿨타임 변경 (쿨타임 × multiply + add)</summary>
     public void ModifyMainCooldown(float multiply, float add)
         => _mainSkillCooldownDuration = _mainSkillCooldownDuration * multiply + add;
+
+    /// <summary>회피기 쿨타임 변경 (쿨타임 + add, 최소 0.1초)</summary>
+    public void ModifySubCooldown(float add)
+        => _subSkillCooldownDuration = Mathf.Max(0.1f, _subSkillCooldownDuration + add);
 
     /// <summary>회피기 최대 충전 수 변경. 고르자마자 하나 더 쓸 수 있게 충전도 하나 채운다</summary>
     public void SetMaxDashCharges(int max)

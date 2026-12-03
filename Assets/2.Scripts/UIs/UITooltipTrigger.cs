@@ -13,6 +13,9 @@ public class UITooltipTrigger : MonoBehaviour, IPointerEnterHandler, IPointerExi
 
     bool _isShowing;
 
+    public string Title => _title;
+    public string Description => _description;
+
     public void Set(string title, string description)
     {
         _title = title;

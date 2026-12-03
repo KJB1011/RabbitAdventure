@@ -3,14 +3,15 @@ using UnityEngine;
 
 /// <summary>
 /// 연습방 (게임 시작 전 준비하는 곳, 노드 0).
-/// - 가운데: 허수아비 (때리면 DPS 측정)
+/// - 가운데 위·아래: 허수아비 2개 (때리면 각각 DPS 측정)
 /// - 오른쪽 포털: 모든 플레이어가 머무르면 게임 시작 (= 이 노드 완료)
 /// - 왼쪽 포털: 이 화면의 플레이어가 머무르면 캐릭터 선택 창 (인게임에 처음 들어왔을 때는 플레이어가 등장하기 전에 바로 열린다)
 /// 전투가 아니므로 숙련도·골드는 쌓이지 않는다.
 /// </summary>
 public class PracticeNode : NodeBase
 {
-    [SerializeField] TrainingDummy _dummy;
+    [Tooltip("연습방 허수아비들 (위·아래 두 개)")]
+    [SerializeField] TrainingDummy[] _dummies = new TrainingDummy[0];
     [SerializeField] ExitPortal _startPortal;       // 오른쪽 (IngameManager의 출구 포털과 같은 것을 써도 된다)
     [SerializeField] ExitPortal _characterPortal;   // 왼쪽
     [SerializeField] UICharacterSelect _characterSelect;
@@ -28,10 +29,11 @@ public class PracticeNode : NodeBase
     protected override void OnNodeStart()
     {
         _isRunning = true;
-        if (_dummy != null)
+        foreach (var dummy in _dummies)
         {
-            _dummy.gameObject.SetActive(true);
-            _dummy.ResetRecord();
+            if (dummy == null) continue;
+            dummy.gameObject.SetActive(true);
+            dummy.ResetRecord();
         }
         OpenStartPortal();
         OpenCharacterPortal();
@@ -64,7 +66,8 @@ public class PracticeNode : NodeBase
         _isRunning = false;
         _startPortal.SetLabel(null); // 이후 노드에서는 원래 문구("다음 구역으로")
         if (_characterPortal != null) _characterPortal.Close();
-        if (_dummy != null) _dummy.gameObject.SetActive(false);
+        foreach (var dummy in _dummies)
+            if (dummy != null) dummy.gameObject.SetActive(false);
         Complete();
     }
 

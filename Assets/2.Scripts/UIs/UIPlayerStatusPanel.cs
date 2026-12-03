@@ -55,9 +55,90 @@ public class UIPlayerStatusPanel : MonoBehaviour
     float _lastAtk = -1f, _lastRange = -1f, _lastCrit = -1f;
     readonly int[] _lastCooldownSec = { -1, -1, -1, -1 }; // 쿨타임 숫자도 바뀔 때만 갱신
 
+    // ── 캐릭터별 스킬 아이콘·설명 ─────────────────────────────
+    // 스킬 아이콘(= 쿨타임 그림자의 부모)의 그림과 설명창을 지금 캐릭터에 맞게 바꾼다.
+    // 씬에 적어 둔 그림·설명(토끼 검사)은 캐릭터 데이터에 없는 칸의 기본값으로 쓴다.
+    Image[] _skillIcons;
+    UITooltipTrigger[] _skillTooltips;
+    Sprite[] _defaultIcons;
+    string[] _defaultTitles, _defaultDescs;
+    CharacterSO _appliedCharacter;
+    PlayerController _appliedPlayer;
+    bool _skillUiCached;
+
+    void CacheSkillUI()
+    {
+        if (_skillUiCached) return;
+        _skillUiCached = true;
+
+        int n = _skillCooldowns.Length;
+        _skillIcons = new Image[n];
+        _skillTooltips = new UITooltipTrigger[n];
+        _defaultIcons = new Sprite[n];
+        _defaultTitles = new string[n];
+        _defaultDescs = new string[n];
+        for (int i = 0; i < n; i++)
+        {
+            if (_skillCooldowns[i] == null) continue;
+            var slot = _skillCooldowns[i].transform.parent;
+            _skillIcons[i] = slot.GetComponent<Image>();
+            _skillTooltips[i] = slot.GetComponent<UITooltipTrigger>();
+            if (_skillIcons[i] != null) _defaultIcons[i] = _skillIcons[i].sprite;
+            if (_skillTooltips[i] != null)
+            {
+                _defaultTitles[i] = _skillTooltips[i].Title;
+                _defaultDescs[i] = _skillTooltips[i].Description;
+            }
+        }
+    }
+
+    // 캐릭터가 바뀌었거나(연습방) 숙련도 강화를 골랐을 때 아이콘·설명을 다시 채운다
+    void ApplyCharacter()
+    {
+        CacheSkillUI();
+        var character = IngameManager.Instance != null ? IngameManager.Instance.CurrentCharacter : null;
+        _appliedCharacter = character;
+        _appliedPlayer = _player;
+
+        var column = _player != null ? _player.GetComponentInChildren<UIPlayerSkill>(true) : null;
+        var mastery = SkillMasteryManager.Instance;
+
+        for (int i = 0; i < _skillIcons.Length; i++)
+        {
+            var skill = (Defines.SKILL)i;
+
+            // 아이콘: 캐릭터 데이터 → 그 캐릭터 프리팹의 스킬칸 아이콘 → 씬 기본값
+            if (_skillIcons[i] != null)
+            {
+                Sprite icon = character != null ? character.GetSkillIcon(i) : null;
+                if (icon == null && column != null) icon = column.GetIcon(skill);
+                if (icon == null) icon = _defaultIcons[i];
+                _skillIcons[i].sprite = icon;
+            }
+
+            // 설명: 스킬 이름 + 캐릭터 데이터의 설명 (+ 고른 강화)
+            if (_skillTooltips[i] != null)
+            {
+                string desc = character != null && character.skillDescriptions != null && i < character.skillDescriptions.Length
+                              && !string.IsNullOrEmpty(character.skillDescriptions[i])
+                    ? character.skillDescriptions[i]
+                    : _defaultDescs[i];
+
+                var chosen = mastery != null ? mastery.GetChosen(skill) : null;
+                if (chosen != null && !string.IsNullOrEmpty(chosen.upgradeName))
+                    desc += $"\n\n<color=#FFD966>강화: {chosen.upgradeName}</color>\n{chosen.description}";
+
+                string title = SkillMasteryManager.SkillName(skill);
+                _skillTooltips[i].Set(string.IsNullOrEmpty(title) ? _defaultTitles[i] : title, desc);
+            }
+        }
+    }
+
     void Start()
     {
         SetExpanded(false, instant: true);
+        if (SkillMasteryManager.Instance != null)
+            SkillMasteryManager.Instance.OnMasteryChanged += ApplyCharacter;
         // 에디터에서는 "3"처럼 미리보기 숫자를 넣어 디자인을 맞춰도 되고, 시작할 때 숨긴다
         foreach (var text in _skillCooldownTexts)
             if (text != null) text.enabled = false;
@@ -69,6 +150,8 @@ public class UIPlayerStatusPanel : MonoBehaviour
 
     void OnDestroy()
     {
+        if (SkillMasteryManager.Instance != null)
+            SkillMasteryManager.Instance.OnMasteryChanged -= ApplyCharacter;
         if (ArtifactManager.Instance != null)
             ArtifactManager.Instance.OnArtifactsChanged -= RefreshArtifacts;
     }
@@ -77,6 +160,10 @@ public class UIPlayerStatusPanel : MonoBehaviour
     {
         // 플레이어는 게임이 시작된 뒤에 생성되므로, 찾을 때까지 기다린다
         if (_player == null && !TryFindPlayer()) return;
+
+        // 캐릭터를 바꿨으면 (연습방) 스킬 아이콘·설명도 그 캐릭터 것으로
+        var current = IngameManager.Instance != null ? IngameManager.Instance.CurrentCharacter : null;
+        if (current != _appliedCharacter || _player != _appliedPlayer) ApplyCharacter();
 
         // Tab: 펼침 ↔ 접힘 (전투 중에는 열 수 없고, 열려 있었다면 접는다)
         bool inBattle = IngameManager.Instance != null && IngameManager.Instance._isBattle;

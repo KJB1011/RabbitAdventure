@@ -64,9 +64,34 @@ public abstract class EnemyBase : MonoBehaviour
     }
 
     // virtual: 허수아비(TrainingDummy)처럼 체력 대신 다른 처리를 하는 적이 재정의한다
+    /// <summary>이 적의 디버프 (처음 쓸 때 컴포넌트를 붙인다)</summary>
+    public EnemyDebuffs Debuffs
+    {
+        get
+        {
+            if (_debuffs == null && !TryGetComponent(out _debuffs))
+                _debuffs = gameObject.AddComponent<EnemyDebuffs>();
+            return _debuffs;
+        }
+    }
+    EnemyDebuffs _debuffs;
+
     public virtual void DamageTaken(int damage)
     {
         if (IsDead || damage <= 0) return;
+
+        // 젖음 등 "받는 피해 증가" 디버프: 늘어난 만큼을 파란 숫자로 따로 보여준다
+        float takenMul = _debuffs != null ? _debuffs.DamageTakenMultiplier : 1f;
+        if (takenMul > 1f)
+        {
+            int bonus = Mathf.RoundToInt(damage * (takenMul - 1f));
+            if (bonus > 0)
+            {
+                damage += bonus;
+                if (DamageTextManager.Instance != null)
+                    DamageTextManager.Instance.ShowColored(bonus, new Color(0.45f, 0.75f, 1f), 0.75f, transform.position, prefix: "+");
+            }
+        }
 
         int before = _nowHp;
         _nowHp = ClampHp(_nowHp - damage);
@@ -89,6 +114,7 @@ public abstract class EnemyBase : MonoBehaviour
     {
         if (IsDead) return;
         IsDead = true;
+        if (_debuffs != null) _debuffs.ClearAll(); // 머리 위 디버프 아이콘 정리
 
         // 패턴 즉시 중단
         StopAllCoroutines();
@@ -110,8 +136,7 @@ public abstract class EnemyBase : MonoBehaviour
         int reward = UnityEngine.Random.Range(_goldRewardMin, _goldRewardMax + 1);
         IngameManager.Instance.AddGold(reward);
 
-        VFXManager.Instance.Play("FinishHit", transform.position);
-        VFXManager.Instance.Play("EnemyDeathVFX", transform.position); // 쓰러진 자리에서 혼이 피어오름
+        VFXManager.Instance.Play("FinishHit", transform.position); // (해골이 피어오르던 EnemyDeathVFX는 2026.12.03 제거)
         SoundManager.Instance.PlaySFX("SFX/Slain");
 
         OnDied?.Invoke();

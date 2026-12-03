@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bf5f2c51ee724450a15eea93d0479099, type: 3}
+  m_Name: MageWisp
+  m_EditorClassIdentifier: Assembly-CSharp::SkillUpgradeSO
+  skill: 1
+  type: 39
+  upgradeName: "\uC704\uC2B5 \uC18C\uD658"
+  description: "\uD154\uB808\uD3EC\uD2B8 \uB300\uC2E0 \uC81C\uC790\uB9AC\uC5D0\uC11C 1\uCD08 \uBB34\uC801 (\uC774\uB3D9\uC18D\uB3C4 80% \uAC10\uC18C)\n\uC8FC\uC704\uB97C \uB3C4\uB294 \uC704\uC2B5 3\uAC1C \uC18C\uD658, \uD53C\uD574\uB97C \uC904 \uB54C\uB9C8\uB2E4 \uC704\uC2B5\uC774 \uB0A0\uC544\uAC00 \uADF8 \uD53C\uD574\uC758 50% \uCD94\uAC00\n\uCFE8\uD0C0\uC784 5\uCD08"
+  icon: {fileID: 21300000, guid: cc1e6a60d632480b860ec46c23a5ed51, type: 3}

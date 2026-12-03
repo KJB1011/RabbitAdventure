@@ -4,14 +4,14 @@ using UnityEngine;
 
 /// <summary>
 /// 연습방의 허수아비. 죽지 않고, 맞은 피해로 DPS(초당 피해)를 계산해서 머리 위에 보여준다.
-/// 일정 시간(10초) 동안 맞지 않으면 기록을 초기화한다.
+/// 일정 시간(_resetAfter) 동안 맞지 않으면 기록을 초기화한다.
 /// 적(EnemyBase)으로 취급되므로 기본기·특수기·필살기·강화 기술·아티팩트가 모두 실제 전투처럼 들어간다.
 /// </summary>
 public class TrainingDummy : EnemyController
 {
     [Header("허수아비")]
     [SerializeField] TextMeshPro _dpsText;       // 머리 위 글씨 (월드 공간)
-    [SerializeField] float _resetAfter = 10f;    // 이만큼 안 맞으면 초기화
+    [SerializeField] float _resetAfter = 5f;     // 이만큼 안 맞으면 초기화
     [SerializeField] float _minDuration = 1f;    // 첫 타 직후 DPS가 과하게 튀지 않도록 최소 측정 시간
 
     float _totalDamage;

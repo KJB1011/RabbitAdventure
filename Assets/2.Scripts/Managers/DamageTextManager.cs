@@ -68,6 +68,16 @@ public class DamageTextManager : MonoBehaviour
     }
 
     /// <summary>
+    /// 색을 정해서 작게 표시 (화상 틱, 젖음 추가 피해 등). sizeScale은 일반 숫자 크기 대비 배율
+    /// </summary>
+    public void ShowColored(int damage, Color color, float sizeScale, Vector3 worldPos, string prefix = "")
+    {
+        if (damage <= 0) return;
+        var dt = Get();
+        dt.PlaySmall($"{prefix}{damage}", color, sizeScale, worldPos, Release);
+    }
+
+    /// <summary>
     /// Special 스킬 데미지 표시
     /// </summary>
     public void ShowSpecial(int damage, Vector3 worldPos)

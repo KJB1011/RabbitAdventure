@@ -415,7 +415,7 @@ MonoBehaviour:
   _spriteFacesRight: 1
   moveDuration: 1.5
   _dpsText: {fileID: 3609027564406571123}
-  _resetAfter: 10
+  _resetAfter: 5
   _minDuration: 1
 --- !u!1 &6401731346200532137
 GameObject:

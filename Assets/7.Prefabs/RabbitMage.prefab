@@ -1486,7 +1486,7 @@ MonoBehaviour:
   _critDamageRate: 2
   _rangeMultiplier: 1
   _mainSkillCooldownDuration: 1
-  _subSkillCooldownDuration: 1
+  _subSkillCooldownDuration: 3
   _superSkillCooldownDuration: 0.3
   _specialSkillCooldownDuration: 0
   _invisibleTime: 1.5
@@ -1702,15 +1702,48 @@ MonoBehaviour:
   _laserChargeTime: 1
   _laserManaPerSecond: 50
   _laserTickInterval: 0.25
-  _laserDamageRate: 10
+  _laserDamageRate: 2.5
   _laserMoveRate: 0.5
-  _laserTurnSpeed: 70
+  _laserTurnSpeed: 30
   _laserLength: 24
   _laserWidth: 0.7
   _laserMuzzleOffset: 0.5
   _circleSprite: {fileID: -2413806693520163455, guid: a86470a33a6bf42c4b3595704624658b, type: 3}
   _ringSprite: {fileID: -6752388399461814384, guid: f7f15ec3c552dcf40be9536b23ec346d, type: 3}
   _orbSprite: {fileID: 9210246357220764926, guid: 0b2a76f167e70d544aabafab8ad6c137, type: 3}
+  _castMuzzleOffset: 0.45
+  _drainPerHit: 4
+  _boltDamageRate: 2
+  _boltSpeed: 12
+  _boltRange: 30
+  _boltTapTime: 0.2
+  _boltChargeTime: 1
+  _boltMaxScale: 2
+  _boltSize: 0.75
+  _boltHitRadius: 0.375
+  _boltBlastRadius: 0.9
+  _boltChargeMoveRate: 0.6
+  _comboSpeedPerStack: 0.2
+  _comboMaxStacks: 5
+  _comboResetTime: 5
+  _seekerDamageRate: 1.2
+  _hasteDuration: 2
+  _hasteManaRate: 0.5
+  _masteryRangeRate: 1.3
+  _masteryCooldownCut: 1
+  _wispInvincible: 1
+  _wispMoveRate: 0.2
+  _wispCooldownAdd: 2
+  _wispCount: 3
+  _wispDamageRate: 0.5
+  _wispOrbitRadius: 0.9
+  _wispOrbitSpeed: 180
+  _wispSpeed: 16
+  _elementDuration: 3
+  _burnPerSecond: 0.2
+  _wetBonus: 0.3
+  _shockRate: 0.5
+  _shockRadius: 10
 --- !u!1 &6054320915497200844
 GameObject:
   m_ObjectHideFlags: 0
