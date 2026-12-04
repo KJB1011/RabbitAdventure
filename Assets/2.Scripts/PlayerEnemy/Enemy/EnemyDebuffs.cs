@@ -8,13 +8,15 @@ using UnityEngine;
 ///
 ///   화상 : 지속 시간 동안 일정 간격(TickInterval)마다 피해 (다시 걸면 시간이 새로 시작, 피해는 더 센 쪽)
 ///   젖음 : 지속 시간 동안 받는 피해 증가 (EnemyBase.DamageTaken이 DamageTakenMultiplier를 곱한다)
+///   마력 붕괴 : 젖음처럼 받는 피해 증가 (마법사 특수기 강화)
+/// ExtendAll로 걸려 있는 모든 디버프의 시간을 늘릴 수 있다 (디버프 관련 효과·아티팩트용).
 ///
 /// 디버프는 적에게 걸리는 것이라 어느 플레이어의 공격이든 함께 적용된다 (멀티플레이).
-/// 아이콘 그림은 Resources/UI/Debuff_Burn, Debuff_Wet.
+/// 아이콘 그림은 Resources/UI/Debuff_Burn, Debuff_Wet, Debuff_Decay.
 /// </summary>
 public class EnemyDebuffs : MonoBehaviour
 {
-    public enum Kind { Burn, Wet }
+    public enum Kind { Burn, Wet, Decay }
 
     const float TickInterval = 0.25f;
     const float IconSize = 0.42f;      // 아이콘 한 칸 크기 (월드 단위)
@@ -39,19 +41,33 @@ public class EnemyDebuffs : MonoBehaviour
 
     void Awake() => _enemy = GetComponent<EnemyBase>();
 
-    /// <summary>받는 피해 배율 (젖음이 걸려 있으면 1 + 비율)</summary>
+    /// <summary>받는 피해 배율 (젖음·마력 붕괴의 비율을 더한 값 + 1)</summary>
     public float DamageTakenMultiplier
     {
         get
         {
             float m = 1f;
             foreach (var e in _entries)
-                if (e.kind == Kind.Wet) m += e.value;
+                if (e.kind == Kind.Wet || e.kind == Kind.Decay) m += e.value;
             return m;
         }
     }
 
     public bool Has(Kind kind) => Find(kind) != null;
+
+    /// <summary>걸려 있는 디버프 수 (디버프 관련 효과용)</summary>
+    public int Count => _entries.Count;
+
+    /// <summary>마력 붕괴: duration초 동안 받는 피해 +bonus</summary>
+    public void ApplyDecay(float duration, float bonus) => Apply(Kind.Decay, duration, bonus);
+
+    /// <summary>걸려 있는 모든 디버프의 남은 시간을 add초 늘린다 (남은 시간은 maxRemaining초를 넘지 않게)</summary>
+    public void ExtendAll(float add, float maxRemaining)
+    {
+        float cap = Time.time + maxRemaining;
+        foreach (var e in _entries)
+            e.until = Mathf.Max(e.until, Mathf.Min(e.until + add, cap));
+    }
 
     /// <summary>화상: duration초 동안 틱마다 tickDamage 피해</summary>
     public void ApplyBurn(float duration, int tickDamage) => Apply(Kind.Burn, duration, tickDamage);
@@ -142,7 +158,12 @@ public class EnemyDebuffs : MonoBehaviour
 
     void CreateIcon(Entry e)
     {
-        var sprite = Resources.Load<Sprite>(e.kind == Kind.Burn ? "UI/Debuff_Burn" : "UI/Debuff_Wet");
+        var sprite = Resources.Load<Sprite>(e.kind switch
+        {
+            Kind.Burn => "UI/Debuff_Burn",
+            Kind.Wet => "UI/Debuff_Wet",
+            _ => "UI/Debuff_Decay",
+        });
         var go = new GameObject($"Debuff_{e.kind}");
         var sr = go.AddComponent<SpriteRenderer>();
         sr.sprite = sprite;

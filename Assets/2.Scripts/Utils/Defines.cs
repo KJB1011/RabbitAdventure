@@ -100,7 +100,12 @@ public class Defines
         MageTeleportMastery = 38, // 텔레포트 마스터리
         MageWisp = 39,            // 위습 소환 (텔레포트 대신)
         MageMoodSwing = 40,       // 기분 전환
-        // (41~48: 마법사 특수기·필살기 강화 자리)
+        // ── 특수기 ──
+        MageOrbExplode = 41,      // 폭발 마력탄
+        MageOrbSplit = 42,        // 분열 마력탄
+        MageOrbOrbit = 43,        // 궤도 마력탄
+        MageOrbDecay = 44,        // 마력 붕괴
+        // (45~48: 마법사 필살기 강화 자리)
 
         // ══ 보관 (지금은 어느 캐릭터 목록에도 없음) ══
         DashBlink = 100,          // 순간이동: 즉시 이동 + 도착 지점 주변 탄환 제거 (나중에 마법사 토끼용)

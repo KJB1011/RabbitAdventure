@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bf5f2c51ee724450a15eea93d0479099, type: 3}
+  m_Name: MageOrbDecay
+  m_EditorClassIdentifier: Assembly-CSharp::SkillUpgradeSO
+  skill: 2
+  type: 44
+  upgradeName: "\uB9C8\uB825 \uBD95\uAD34"
+  description: "\uB9C8\uB825\uD0C4\uC5D0 \uB9DE\uC740 \uC801\uC5D0\uAC8C \uB9C8\uB825 \uBD95\uAD34 (3\uCD08, \uBC1B\uB294 \uD53C\uD574 +10%)\n\uC774\uBBF8 \uAC78\uB9B0 \uB514\uBC84\uD504\uB294 \uB9C8\uB825\uD0C4 \uD558\uB098\uB2F9 1\uCD08 \uC5F0\uC7A5 (\uCD5C\uB300 6\uCD08)"
+  icon: {fileID: 21300000, guid: 6687cd02df794381a17829b5d4b8a2b8, type: 3}

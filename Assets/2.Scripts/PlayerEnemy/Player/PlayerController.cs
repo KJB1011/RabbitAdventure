@@ -804,6 +804,13 @@ public class PlayerController : MonoBehaviour
     public void ModifyMainCooldown(float multiply, float add)
         => _mainSkillCooldownDuration = _mainSkillCooldownDuration * multiply + add;
 
+    /// <summary>특수기 쿨타임 길이를 정한다 (강화로 특수기 방식이 바뀔 때)</summary>
+    public void SetSuperCooldownDuration(float duration)
+    {
+        _superSkillCooldownDuration = Mathf.Max(0f, duration);
+        RefreshSkillUI(SKILL.SUPER);
+    }
+
     /// <summary>회피기 쿨타임 변경 (쿨타임 + add, 최소 0.1초)</summary>
     public void ModifySubCooldown(float add)
         => _subSkillCooldownDuration = Mathf.Max(0.1f, _subSkillCooldownDuration + add);

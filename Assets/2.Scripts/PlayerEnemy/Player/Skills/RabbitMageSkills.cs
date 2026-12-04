@@ -87,6 +87,32 @@ public class RabbitMageSkills : CharacterSkills
     [SerializeField] float _orbSpeed = 12f;
     [SerializeField] float _orbBlastRadius = 1.4f;    // 중간 크기 원
     [SerializeField] float _orbDamageRate = 2f;
+    [SerializeField] float _orbHitRadius = 0.3f;      // 날아가다 적에게 닿았다고 보는 반경
+
+    [Header("특수기 강화: 폭발 마력탄")]
+    [SerializeField] float _explodeDamageRate = 3f;    // 폭발 범위는 _orbBlastRadius
+
+    [Header("특수기 강화: 분열 마력탄")]
+    [SerializeField] float _splitStartChance = 0.9f;   // 첫 분열 확률
+    [SerializeField] float _splitChanceStep = 0.2f;    // 분열할 때마다 줄어드는 확률
+    [SerializeField] float _splitDamageRate = 1f;
+    [SerializeField] float _splitSpeed = 14f;
+    [SerializeField] float _splitPopTime = 0.25f;      // 새 마력탄이 바깥쪽으로 튀어 나가는 시간 (이 동안은 맞지 않음)
+
+    [Header("특수기 강화: 궤도 마력탄")]
+    [SerializeField] float _orbitDuration = 3f;
+    [SerializeField] float _orbitCooldown = 5f;        // 이 강화를 고르면 특수기 쿨타임이 이 값이 된다
+    [SerializeField] float _orbitTickRate = 0.6f;      // 한 번 닿을 때 피해
+    [SerializeField] float _orbitTickInterval = 0.3f;  // 같은 오브가 같은 적을 다시 때리기까지
+    [SerializeField] float _orbitRadius = 1.3f;        // 플레이어에서 오브까지 거리
+    [SerializeField] float _orbitSpeed = 240f;         // 초당 각도
+    [SerializeField] float _orbitHitRadius = 0.35f;
+
+    [Header("특수기 강화: 마력 붕괴")]
+    [SerializeField] float _decayDuration = 3f;
+    [SerializeField] float _decayBonus = 0.1f;         // 받는 피해 증가 비율
+    [SerializeField] float _decayExtend = 1f;          // 마력탄 하나가 맞을 때마다 늘어나는 디버프 시간
+    [SerializeField] float _decayMaxRemaining = 6f;    // 늘려도 남은 시간이 이 값을 넘지 않게
 
     [Header("필살기: 마력 레이저")]
     [SerializeField] float _laserMinMana = 50f;
@@ -174,6 +200,7 @@ public class RabbitMageSkills : CharacterSkills
         if (_manaBar != null) _manaBar.SetBoost(HasteActive); // 비전 가속 중에는 게이지가 금색
         UpdateWisps();
         UpdateElementIcon();
+        UpdateOrbits();
     }
 
     void UpdateManaBar()
@@ -342,6 +369,14 @@ public class RabbitMageSkills : CharacterSkills
                 Player.ModifySubCooldown(_wispCooldownAdd);
                 return true;
             case SkillUpgradeType.MageMoodSwing: _hasMood = true; return true;
+
+            case SkillUpgradeType.MageOrbExplode: _hasOrbExplode = true; return true;
+            case SkillUpgradeType.MageOrbSplit: _hasOrbSplit = true; return true;
+            case SkillUpgradeType.MageOrbOrbit:
+                _hasOrbOrbit = true;
+                Player.SetSuperCooldownDuration(_orbitCooldown);
+                return true;
+            case SkillUpgradeType.MageOrbDecay: _hasOrbDecay = true; return true;
         }
         return false;
     }
@@ -1021,11 +1056,20 @@ public class RabbitMageSkills : CharacterSkills
     }
 
     // ── 특수기: 마력탄 ───────────────────────────────────────
-    public override bool CanUseSuper => !LaserBusy && HasMana(_orbMana * ManaCostMul);
+    // 기본: 쓴 순간의 커서 위치로 휘어 날아가다 처음 닿은 적에게 피해 (목표까지 아무도 못 맞히면 사라진다)
+    // 강화: 폭발(닿거나 도착하면 범위 폭발) / 분열(맞힌 자리에서 가까운 적에게 새 마력탄) /
+    //       궤도(쏘지 않고 주위를 돎) / 마력 붕괴(맞힌 적에게 디버프, 걸린 디버프 연장)
+    bool _hasOrbExplode, _hasOrbSplit, _hasOrbOrbit, _hasOrbDecay;
+
+    float OrbManaCost => _orbMana * ManaCostMul; // 비전 가속 중이면 줄어든다
+    public override bool CanUseSuper => !LaserBusy && HasMana(OrbManaCost);
 
     public override IEnumerator SuperRoutine()
     {
-        if (!TrySpend(_orbMana * ManaCostMul)) yield break; // 비전 가속 중이면 절반
+        if (!TrySpend(OrbManaCost)) yield break;
+
+        if (_hasOrbOrbit) { SpawnOrbitGroup(); yield break; }
+
         Vector2 target = Player.ClampToMap(Utils.GetMousePos()); // 쓴 순간의 커서 위치로만 날아간다
         SoundManager.Instance.PlaySFXPitch("SFX/Gen_MagicCast", 0.85f);
 
@@ -1037,7 +1081,7 @@ public class RabbitMageSkills : CharacterSkills
             if (sr == null) continue;
             orbs[i] = sr.gameObject;
             _pendingOrbs.Add(orbs[i]);
-            StartCoroutine(RingBurst(sr.transform.position, 0.35f, 0.15f)); // 작게 반짝
+            StartCoroutine(RingBurst(sr.transform.position, 0.35f, 0.15f));
         }
 
         float t = 0f, next = _orbAppearTime;
@@ -1071,61 +1115,287 @@ public class RabbitMageSkills : CharacterSkills
         return new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * _orbSpawnRadius;
     }
 
-    // 플레이어 바깥쪽으로 튀어 나갔다가 목표 지점으로 휘어 날아가 폭발
+    // pos 반경 안에서 닿은 살아 있는 적(의 피격 판정) 또는 상자. 없으면 false
+    static bool FindTouch(Vector2 pos, float radius, out EnemyBase enemy, out Collider2D enemyCol, out ChestObject chest)
+    {
+        enemy = null; enemyCol = null; chest = null;
+        foreach (var col in Physics2D.OverlapCircleAll(pos, radius))
+        {
+            if (col.TryGetComponent(out EnemyHitbox _))
+            {
+                var e = col.GetComponentInParent<EnemyBase>();
+                if (e == null || e.IsDead) continue;
+                enemy = e; enemyCol = col;
+                return true;
+            }
+            var c = col.GetComponentInParent<ChestObject>();
+            if (c != null && c.gameObject.activeInHierarchy) { chest = c; return true; }
+        }
+        return false;
+    }
+
+    // 플레이어 바깥쪽으로 튀어 나갔다가 목표 지점으로 휘어 날아간다. 가는 길에 처음 닿은 적에게 피해
     IEnumerator OrbFlight(GameObject orb, Vector2 target)
     {
-        var trail = orb.AddComponent<TrailRenderer>();
-        if (EffectMaterial != null) trail.sharedMaterial = EffectMaterial;
-        trail.sortingLayerID = SortingLayer;
-        trail.sortingOrder = 7;
-        trail.time = 0.18f;
-        trail.minVertexDistance = 0.05f;
-        trail.widthCurve = AnimationCurve.Linear(0f, 0.22f, 1f, 0f);
-        var g = new Gradient();
-        g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(MagicColor, 1f) },
-                  new[] { new GradientAlphaKey(0.9f, 0f), new GradientAlphaKey(0f, 1f) });
-        trail.colorGradient = g;
+        AddTrail(orb, 0.18f, 0.22f);
 
         Vector2 pos = orb.transform.position;
         Vector2 dir = pos - (Vector2)transform.position;
         dir = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector2.up;
 
+        EnemyBase hitEnemy = null;
+        ChestObject hitChest = null;
+        bool touched = false;
+
         // 처음에는 천천히 꺾다가 점점 세게 꺾어서 (빙글 도는 일 없이) 반드시 목표에 닿는다
         const float maxLife = 2f;
         float t = 0f;
-        while (t < maxLife)
+        while (t < maxLife && !touched)
         {
             if (orb == null) yield break;
             t += Time.deltaTime;
             Vector2 to = target - pos;
             float dist = to.magnitude;
             float step = _orbSpeed * Mathf.Lerp(0.6f, 1.3f, Mathf.Clamp01(t / 0.3f)) * Time.deltaTime;
-            if (dist <= step) { pos = target; break; }
 
             float turn = Mathf.Lerp(360f, 2400f, Mathf.Clamp01(t / 0.35f)) * Time.deltaTime;
             float angle = Vector2.SignedAngle(dir, to);
             dir = Quaternion.Euler(0f, 0f, Mathf.Clamp(angle, -turn, turn)) * dir;
-            pos += dir * step;
+
+            bool arrived = dist <= step;
+            float move = arrived ? dist : step;
+            int steps = Mathf.Max(1, Mathf.CeilToInt(move / _orbHitRadius)); // 빠르게 지나가며 얇은 적을 건너뛰지 않게
+            for (int i = 0; i < steps && !touched; i++)
+            {
+                pos += (arrived ? to.normalized : dir) * (move / steps);
+                touched = FindTouch(pos, _orbHitRadius, out hitEnemy, out _, out hitChest);
+            }
+            orb.transform.position = pos;
+            if (arrived) break;
+            yield return null;
+        }
+
+        HideOrb(orb);
+
+        if (_hasOrbExplode) { OrbExplode(pos); yield break; } // 닿았든 도착했든 그 자리에서 폭발
+
+        if (!touched)
+        {
+            StartCoroutine(RingBurst(pos, 0.3f, 0.15f)); // 빗나감: 작게 흩어진다
+            yield break;
+        }
+
+        if (hitEnemy != null)
+        {
+            DamageEnemy(hitEnemy, _orbDamageRate, AttackType.Super, 0.06f);
+            VFXManager.Instance.Play("HitSpark", pos);
+            SoundManager.Instance.PlaySFXVaried("SFX/Gen_MagicBurst", 0.06f, 1.3f);
+            if (_hasOrbSplit) StartCoroutine(SplitOrbRoutine(pos, hitEnemy, _splitStartChance));
+            if (_hasOrbDecay) ApplyManaDecay(hitEnemy);
+        }
+        else if (hitChest != null)
+        {
+            hitChest.TakeDamage(Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn() * _orbDamageRate)));
+        }
+    }
+
+    // 꼬리가 사라질 시간을 두고 지운다
+    static void HideOrb(GameObject orb)
+    {
+        if (orb == null) return;
+        var sr = orb.GetComponent<SpriteRenderer>();
+        if (sr != null) sr.enabled = false;
+        Destroy(orb, 0.25f);
+    }
+
+    // ── 특수기 강화: 폭발 마력탄 ─────────────────────────────
+    void OrbExplode(Vector2 pos)
+    {
+        float radius = _orbBlastRadius * Player.RangeMultiplier;
+        StartCoroutine(RingBurst(pos, radius, 0.25f));
+        VFXManager.Instance.Play("AreaHit", pos);
+        SoundManager.Instance.PlaySFXVaried("SFX/Gen_MagicBurst", 0.06f, 0.9f);
+        IngameManager.Instance.ShakeCamera(0.06f, 0.05f);
+        HitCircle(pos, radius, _explodeDamageRate, AttackType.Super);
+    }
+
+    // ── 특수기 강화: 분열 마력탄 ─────────────────────────────
+    // 맞힌 자리에서 확률로 새 마력탄이 생겨 가장 가까운 적에게 날아간다. 생길 때마다 확률이 줄고, 실패하면 끝
+    IEnumerator SplitOrbRoutine(Vector2 from, EnemyBase lastHit, float chance)
+    {
+        if (chance <= 0f || UnityEngine.Random.value > chance) yield break;
+
+        EnemyBase target = NearestEnemy(from, lastHit);
+        if (target == null && lastHit != null && !lastHit.IsDead) target = lastHit; // 다른 적이 없으면 같은 적에게
+
+        var orb = MakeSprite("SplitOrb", _orbSprite, from, 8, Magic(1f), 0.4f);
+        if (orb == null) yield break;
+        AddTrail(orb.gameObject, 0.15f, 0.16f);
+        StartCoroutine(RingBurst(from, 0.3f, 0.12f));
+
+        // 먼저 맞은 적 바깥쪽으로 튀어 나갔다가(이 동안은 맞지 않는다) 목표 쪽으로 휘어 돌아온다
+        // (맞은 적 바로 위에서 생기자마자 다시 닿아 한꺼번에 터지지 않게)
+        Vector2 pos = from;
+        Vector2 outward = lastHit != null ? from - (Vector2)lastHit.transform.position : Vector2.zero;
+        if (outward.sqrMagnitude < 0.0001f) outward = UnityEngine.Random.insideUnitCircle;
+        Vector2 dir = Quaternion.Euler(0f, 0f, UnityEngine.Random.Range(-50f, 50f)) * outward.normalized;
+        if (dir.sqrMagnitude < 0.0001f) dir = Vector2.up;
+
+        const float maxLife = 2f;
+        float t = 0f;
+        EnemyBase hit = null;
+        while (t < maxLife && hit == null)
+        {
+            if (orb == null) yield break;
+            t += Time.deltaTime;
+            bool popping = t < _splitPopTime; // 튀어 나가는 중
+
+            if (target != null && (target.IsDead || !target.gameObject.activeInHierarchy)) target = NearestEnemy(pos, null);
+            if (!popping && target != null)
+            {
+                Vector2 want = ((Vector2)target.transform.position - pos).normalized;
+                float turn = Mathf.Lerp(6f, 18f, Mathf.Clamp01((t - _splitPopTime) / 0.3f)); // 점점 세게 꺾어 반드시 닿게
+                dir = Vector3.Slerp(dir, want, Mathf.Clamp01(Time.deltaTime * turn));
+            }
+
+            // 튀어 나갈 때는 빠르게 시작해 느려지고, 다시 유도될 때 빨라진다
+            float speed = popping ? Mathf.Lerp(_splitSpeed * 0.9f, _splitSpeed * 0.25f, t / _splitPopTime)
+                                  : Mathf.Lerp(_splitSpeed * 0.4f, _splitSpeed, Mathf.Clamp01((t - _splitPopTime) / 0.25f));
+            float move = speed * Time.deltaTime;
+            int steps = Mathf.Max(1, Mathf.CeilToInt(move / _orbHitRadius));
+            for (int i = 0; i < steps && hit == null; i++)
+            {
+                pos += dir * (move / steps);
+                if (!popping && FindTouch(pos, _orbHitRadius, out var e, out _, out _) && e != null) hit = e;
+            }
             orb.transform.position = pos;
             yield return null;
         }
 
-        if (orb != null)
-        {
-            orb.transform.position = pos;
-            var sr = orb.GetComponent<SpriteRenderer>();
-            if (sr != null) sr.enabled = false;
-            Destroy(orb, 0.25f); // 꼬리가 사라질 시간
-        }
+        HideOrb(orb.gameObject);
+        if (hit == null) yield break;
 
-        // 펑 (중간 크기 원)
-        float radius = _orbBlastRadius * Player.RangeMultiplier;
-        StartCoroutine(RingBurst(pos, radius, 0.25f));
-        VFXManager.Instance.Play("AreaHit", pos); // 짧은 범위 타격 이펙트
-        SoundManager.Instance.PlaySFXVaried("SFX/Gen_MagicBurst", 0.06f, 0.9f);
-        IngameManager.Instance.ShakeCamera(0.06f, 0.05f);
-        HitCircle(pos, radius, _orbDamageRate, AttackType.Super);
+        DamageEnemy(hit, _splitDamageRate, AttackType.Super, 0.05f);
+        VFXManager.Instance.Play("HitSpark", pos);
+        SoundManager.Instance.PlaySFXVaried("SFX/Gen_OrbFire", 0.08f, 1.3f);
+        StartCoroutine(SplitOrbRoutine(pos, hit, chance - _splitChanceStep));
     }
+
+    static EnemyBase NearestEnemy(Vector2 pos, EnemyBase exclude)
+    {
+        EnemyBase best = null;
+        float bestDist = float.MaxValue;
+        foreach (var e in FindObjectsByType<EnemyBase>(FindObjectsSortMode.None))
+        {
+            if (e == exclude || e.IsDead || !e.gameObject.activeInHierarchy) continue;
+            float d = ((Vector2)e.transform.position - pos).sqrMagnitude;
+            if (d < bestDist) { bestDist = d; best = e; }
+        }
+        return best;
+    }
+
+    // ── 특수기 강화: 궤도 마력탄 ─────────────────────────────
+    // 쏘지 않고 일정 시간 플레이어 주위를 돈다. 다시 쓰면 새 무리가 더해진다 (각 무리는 시작 각도가 달라 겹쳐도 그대로 둔다)
+    class OrbitGroup
+    {
+        public readonly List<SpriteRenderer> orbs = new();
+        public float phase, until;
+        public readonly Dictionary<(SpriteRenderer, UnityEngine.Object), float> nextHit = new(); // 같은 오브가 같은 대상을 다시 때릴 수 있는 시각
+    }
+    readonly List<OrbitGroup> _orbitGroups = new();
+
+    void SpawnOrbitGroup()
+    {
+        var group = new OrbitGroup { phase = UnityEngine.Random.Range(0f, 360f), until = Time.time + _orbitDuration };
+        for (int i = 0; i < _orbCount; i++)
+        {
+            var sr = MakeSprite("OrbitOrb", _orbSprite, transform.position, 9, Magic(1f), 0.45f);
+            if (sr == null) continue;
+            AddTrail(sr.gameObject, 0.12f, 0.16f);
+            group.orbs.Add(sr);
+        }
+        _orbitGroups.Add(group);
+        UpdateOrbits();
+        foreach (var sr in group.orbs) StartCoroutine(RingBurst(sr.transform.position, 0.3f, 0.15f));
+        SoundManager.Instance.PlaySFXPitch("SFX/Gen_MagicCast", 0.85f);
+    }
+
+    // 매 프레임 (Update): 돌리기 + 닿은 적에게 피해 + 시간이 끝난 무리 정리
+    void UpdateOrbits()
+    {
+        for (int g = _orbitGroups.Count - 1; g >= 0; g--)
+        {
+            var group = _orbitGroups[g];
+            if (Time.time >= group.until)
+            {
+                foreach (var sr in group.orbs)
+                    if (sr != null) { StartCoroutine(RingBurst(sr.transform.position, 0.25f, 0.12f)); HideOrb(sr.gameObject); }
+                _orbitGroups.RemoveAt(g);
+                continue;
+            }
+
+            float baseAngle = group.phase + Time.time * _orbitSpeed;
+            for (int i = 0; i < group.orbs.Count; i++)
+            {
+                var sr = group.orbs[i];
+                if (sr == null) continue;
+                float a = (baseAngle + 360f / group.orbs.Count * i) * Mathf.Deg2Rad;
+                Vector2 p = (Vector2)transform.position + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * _orbitRadius;
+                sr.transform.position = p;
+
+                foreach (var col in Physics2D.OverlapCircleAll(p, _orbitHitRadius))
+                {
+                    UnityEngine.Object key = null;
+                    EnemyBase enemy = null;
+                    ChestObject chest = null;
+                    if (col.TryGetComponent(out EnemyHitbox _))
+                    {
+                        enemy = col.GetComponentInParent<EnemyBase>();
+                        if (enemy == null || enemy.IsDead) continue;
+                        key = enemy;
+                    }
+                    else
+                    {
+                        chest = col.GetComponentInParent<ChestObject>();
+                        if (chest == null || !chest.gameObject.activeInHierarchy) continue;
+                        key = chest;
+                    }
+
+                    if (group.nextHit.TryGetValue((sr, key), out float next) && Time.time < next) continue;
+                    group.nextHit[(sr, key)] = Time.time + _orbitTickInterval;
+
+                    if (enemy != null)
+                    {
+                        DamageEnemy(enemy, _orbitTickRate, AttackType.Super, 0.04f);
+                        VFXManager.Instance.Play("HitSpark", p);
+                    }
+                    else chest.TakeDamage(Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn() * _orbitTickRate)));
+                }
+            }
+        }
+    }
+
+    void ClearOrbits()
+    {
+        foreach (var group in _orbitGroups)
+            foreach (var sr in group.orbs)
+                if (sr != null) Destroy(sr.gameObject);
+        _orbitGroups.Clear();
+    }
+
+    // ── 특수기 강화: 마력 붕괴 ───────────────────────────────
+    // 마력탄이 맞힌 적에게 마력 붕괴 디버프(받는 피해 증가)를 걸고, 걸려 있던 디버프는 시간을 늘린다 (남은 시간 상한 있음)
+    void ApplyManaDecay(EnemyBase enemy)
+    {
+        if (enemy == null || enemy.IsDead) return;
+        var debuffs = enemy.Debuffs;
+        bool hadDecay = debuffs.Has(EnemyDebuffs.Kind.Decay);
+        debuffs.ExtendAll(_decayExtend, _decayMaxRemaining);           // 이미 걸린 디버프(화상·젖음·마력 붕괴) 연장
+        if (!hadDecay) debuffs.ApplyDecay(_decayDuration, _decayBonus); // 처음이면 새로 건다
+        StartCoroutine(RingBurst(enemy.transform.position, 0.45f, 0.2f, DecayColor));
+    }
+
+    static readonly Color DecayColor = new Color(0.75f, 0.45f, 1f);
 
     // ── 필살기: 마력 레이저 ──────────────────────────────────
     // 쿨타임 대신 "게이지식 필살기" 훅을 쓴다: 마나가 _laserMinMana 이상일 때만 사용 가능
@@ -1353,6 +1623,7 @@ public class RabbitMageSkills : CharacterSkills
     {
         CleanupLaser();
         ClearPendingOrbs();
+        ClearOrbits();
         CancelBoltCharge(true);
         _comboStacks = 0;
         _hasteUntil = 0f;
@@ -1364,6 +1635,7 @@ public class RabbitMageSkills : CharacterSkills
     {
         CleanupLaser();
         ClearPendingOrbs();
+        ClearOrbits();
         CancelBoltCharge(true);
         _comboStacks = 0;
         _hasteUntil = 0f;
@@ -1379,6 +1651,7 @@ public class RabbitMageSkills : CharacterSkills
     {
         CleanupLaser(restorePlayer: false);
         ClearPendingOrbs();
+        ClearOrbits();
         CancelBoltCharge(false);
         ClearWisps();
         if (_elementIcon != null) Destroy(_elementIcon.gameObject);
