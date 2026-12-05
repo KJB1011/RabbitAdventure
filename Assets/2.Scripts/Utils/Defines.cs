@@ -105,7 +105,11 @@ public class Defines
         MageOrbSplit = 42,        // 분열 마력탄
         MageOrbOrbit = 43,        // 궤도 마력탄
         MageOrbDecay = 44,        // 마력 붕괴
-        // (45~48: 마법사 필살기 강화 자리)
+        // ── 필살기 ──
+        MageStarRain = 45,        // 별의 비
+        MageArchmage = 46,        // 대마도사 각성
+        MageChargeCannon = 47,    // 차지 캐논
+        MageJudgement = 48,       // 천벌의 빛
 
         // ══ 보관 (지금은 어느 캐릭터 목록에도 없음) ══
         DashBlink = 100,          // 순간이동: 즉시 이동 + 도착 지점 주변 탄환 제거 (나중에 마법사 토끼용)

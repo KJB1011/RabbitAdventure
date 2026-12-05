@@ -1,0 +1,19 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bf5f2c51ee724450a15eea93d0479099, type: 3}
+  m_Name: MageStarRain
+  m_EditorClassIdentifier: Assembly-CSharp::SkillUpgradeSO
+  skill: 3
+  type: 45
+  upgradeName: "\uBCC4\uC758 \uBE44"
+  description: "\uB808\uC774\uC800 \uB300\uC2E0 \uB0A8\uC740 \uB9C8\uB098\uB97C \uC804\uBD80 \uC368\uC11C \uCEE4\uC11C \uC8FC\uBCC0\uC5D0 \uC720\uC131\uC744 \uC3DF\uC544 \uBD93\uC2B5\uB2C8\uB2E4\n\uB9C8\uB098 5\uB2F9 \uC720\uC131 1\uAC1C, \uC720\uC131\uC774 \uB5A8\uC5B4\uC9C8 \uB54C\uB9C8\uB2E4 \uBC94\uC704 \uC548\uC758 \uBAA8\uB4E0 \uC801\uC5D0\uAC8C 180%\n\uBE44\uAC00 \uB0B4\uB9AC\uB294 \uB3D9\uC548 \uC790\uC720\uB86D\uAC8C \uC6C0\uC9C1\uC77C \uC218 \uC788\uC2B5\uB2C8\uB2E4"
+  icon: {fileID: 21300000, guid: 46b2bcfa1ca442e2a71bde6afd26aab6, type: 3}

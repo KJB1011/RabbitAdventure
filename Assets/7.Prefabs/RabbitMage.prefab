@@ -1705,7 +1705,7 @@ MonoBehaviour:
   _splitDamageRate: 1
   _splitSpeed: 14
   _splitPopTime: 0.25
-  _orbitDuration: 3
+  _orbitDuration: 2
   _orbitCooldown: 5
   _orbitTickRate: 0.6
   _orbitTickInterval: 0.3
@@ -1726,6 +1726,28 @@ MonoBehaviour:
   _laserLength: 24
   _laserWidth: 0.7
   _laserMuzzleOffset: 0.5
+  _judgeDrainRate: 0.667
+  _judgeInterval: 1
+  _judgeOrbCount: 3
+  _judgeDamageRate: 1
+  _judgePopTime: 0.2
+  _cannonBaseCharge: 1
+  _cannonManaPerSecond: 30
+  _cannonDamageMin: 8
+  _cannonDamageMax: 24
+  _cannonWidthMin: 1.2
+  _cannonWidthMax: 2.6
+  _cannonMoveRate: 0.5
+  _awakenDuration: 5
+  _awakenSpread: 25
+  _awakenMoveRate: 1.3
+  _awakenCooldown: 30
+  _starManaPerMeteor: 5
+  _starInterval: 0.12
+  _starAreaRadius: 3
+  _starWarnTime: 0.35
+  _starBlastRadius: 1
+  _starDamageRate: 1.8
   _circleSprite: {fileID: -2413806693520163455, guid: a86470a33a6bf42c4b3595704624658b, type: 3}
   _ringSprite: {fileID: -6752388399461814384, guid: f7f15ec3c552dcf40be9536b23ec346d, type: 3}
   _orbSprite: {fileID: 9210246357220764926, guid: 0b2a76f167e70d544aabafab8ad6c137, type: 3}

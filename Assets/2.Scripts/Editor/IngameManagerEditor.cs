@@ -3,7 +3,7 @@ using UnityEditor;
 using UnityEngine;
 
 /// <summary>
-/// IngameManager Inspector 맨 아래에 디버그 버튼을 추가한다.
+/// IngameManager Inspector 맨 위에 디버그 버튼을 추가한다 (원래 항목들은 그 아래에).
 /// "Editor" 폴더 안의 스크립트는 에디터에서만 컴파일되고 빌드에는 들어가지 않는다.
 /// </summary>
 [CustomEditor(typeof(IngameManager))]
@@ -14,9 +14,14 @@ public class IngameManagerEditor : Editor
 
     public override void OnInspectorGUI()
     {
-        DrawDefaultInspector(); // 원래 Inspector(SerializeField들)는 그대로 그린다
+        DrawDebugButtons();
 
         EditorGUILayout.Space(10);
+        DrawDefaultInspector(); // 원래 Inspector(SerializeField들)는 그대로 그린다
+    }
+
+    void DrawDebugButtons()
+    {
         EditorGUILayout.LabelField("디버그", EditorStyles.boldLabel);
 
         if (!Application.isPlaying)

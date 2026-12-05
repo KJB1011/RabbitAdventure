@@ -756,6 +756,7 @@ public class PlayerController : MonoBehaviour
     public bool IsSuperKeyHeld => _superSkillAction != null && _superSkillAction.IsPressed();
     public bool IsAttackKeyHeld => _attackAction != null && _attackAction.IsPressed(); // 총잡이 차지샷
     public bool IsDashKeyHeld => _dashAction != null && _dashAction.IsPressed();       // 차지 중 구르기로 취소
+    public bool IsSpecialKeyHeld => _specialSkillAction != null && _specialSkillAction.IsPressed(); // 마법사 차지 캐논
     public float DashDistance => _dashDistance;
     public float ExtraDashInvincibleTime => _extraDashInvincibleTime;
 

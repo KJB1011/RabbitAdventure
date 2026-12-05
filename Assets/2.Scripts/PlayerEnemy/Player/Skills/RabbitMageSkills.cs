@@ -100,7 +100,7 @@ public class RabbitMageSkills : CharacterSkills
     [SerializeField] float _splitPopTime = 0.25f;      // 새 마력탄이 바깥쪽으로 튀어 나가는 시간 (이 동안은 맞지 않음)
 
     [Header("특수기 강화: 궤도 마력탄")]
-    [SerializeField] float _orbitDuration = 3f;
+    [SerializeField] float _orbitDuration = 2f;
     [SerializeField] float _orbitCooldown = 5f;        // 이 강화를 고르면 특수기 쿨타임이 이 값이 된다
     [SerializeField] float _orbitTickRate = 0.6f;      // 한 번 닿을 때 피해
     [SerializeField] float _orbitTickInterval = 0.3f;  // 같은 오브가 같은 적을 다시 때리기까지
@@ -125,6 +125,37 @@ public class RabbitMageSkills : CharacterSkills
     [SerializeField] float _laserLength = 24f;
     [SerializeField] float _laserWidth = 0.7f;
     [SerializeField] float _laserMuzzleOffset = 0.5f; // 조준점(AttackArea)에서 레이저가 시작되는 거리
+
+    [Header("필살기 강화: 천벌의 빛 (레이저 강화)")]
+    [SerializeField] float _judgeDrainRate = 0.667f;   // 레이저 마나 소모 배율 (레이저 지속 시간이 그 역수만큼 길어진다)
+    [SerializeField] float _judgeInterval = 1f;        // 레이저 중 이 간격마다 마력탄이 튀어나온다
+    [SerializeField] int _judgeOrbCount = 3;
+    [SerializeField] float _judgeDamageRate = 1f;      // 마력탄 하나의 빛줄기 피해
+    [SerializeField] float _judgePopTime = 0.2f;       // 몸에서 튀어나오는 시간
+
+    [Header("필살기 강화: 차지 캐논")]
+    [SerializeField] float _cannonBaseCharge = 1f;     // 기본 차징 (마나를 쓰지 않음)
+    // 더 모으는 시간은 마나가 다 떨어질 때까지. 피해·굵기는 "모으며 쓴 마나 ÷ 최대 마나" 비율로 정해진다
+    [SerializeField] float _cannonManaPerSecond = 30f; // 더 모으는 동안 마나 소모
+    [SerializeField] float _cannonDamageMin = 8f;      // 기본 차징만 했을 때
+    [SerializeField] float _cannonDamageMax = 24f;     // 끝까지 모았을 때
+    [SerializeField] float _cannonWidthMin = 1.2f;
+    [SerializeField] float _cannonWidthMax = 2.6f;
+    [SerializeField, Range(0f, 1f)] float _cannonMoveRate = 0.5f;
+
+    [Header("필살기 강화: 대마도사 각성")]
+    [SerializeField] float _awakenDuration = 5f;
+    [SerializeField] float _awakenSpread = 25f;        // 기본기가 3갈래로 나갈 때 양옆 각도
+    [SerializeField] float _awakenMoveRate = 1.3f;     // 이동속도 배율
+    [SerializeField] float _awakenCooldown = 30f;      // 각성 쿨타임 (쓴 순간부터, 노드를 옮기면 초기화)
+
+    [Header("필살기 강화: 별의 비")]
+    [SerializeField] float _starManaPerMeteor = 5f;    // 쓴 마나 이만큼당 유성 1개 (남은 마나를 전부 쓴다)
+    [SerializeField] float _starInterval = 0.12f;      // 유성이 떨어지는 간격
+    [SerializeField] float _starAreaRadius = 3f;       // 커서 주변 이 반경 안에 무작위로
+    [SerializeField] float _starWarnTime = 0.35f;      // 그림자 예고 = 떨어지는 시간
+    [SerializeField] float _starBlastRadius = 1f;     // 떨어진 자리의 폭발 연출 크기 (피해 범위는 _starAreaRadius)
+    [SerializeField] float _starDamageRate = 1.8f;
 
     [Header("그림")]
     [SerializeField] Sprite _circleSprite;            // 범위 표시용 꽉 찬 원 (총잡이 수류탄과 같은 그림)
@@ -201,6 +232,7 @@ public class RabbitMageSkills : CharacterSkills
         UpdateWisps();
         UpdateElementIcon();
         UpdateOrbits();
+        UpdateAwaken();
     }
 
     void UpdateManaBar()
@@ -377,6 +409,11 @@ public class RabbitMageSkills : CharacterSkills
                 Player.SetSuperCooldownDuration(_orbitCooldown);
                 return true;
             case SkillUpgradeType.MageOrbDecay: _hasOrbDecay = true; return true;
+
+            case SkillUpgradeType.MageArchmage: _hasAwaken = true; return true;
+            case SkillUpgradeType.MageChargeCannon: _hasCannon = true; return true;
+            case SkillUpgradeType.MageJudgement: _hasJudge = true; return true;
+            case SkillUpgradeType.MageStarRain: _hasStarRain = true; return true;
         }
         return false;
     }
@@ -410,7 +447,16 @@ public class RabbitMageSkills : CharacterSkills
         if (!cast)
         {
             Vector2 target = Player.ClampToMap(Utils.GetMousePos()); // 거리 제한 없음 (맵 안으로만)
-            StartCoroutine(BasicCastRoutine(from, null, target, _hasSeeker ? _seekerDamageRate : _basicDamageRate, element));
+            float rate = _hasSeeker ? _seekerDamageRate : _basicDamageRate;
+            StartCoroutine(BasicCastRoutine(from, null, target, rate, element));
+
+            // 대마도사 각성: 커서 양옆으로 두 발 더 (조준점을 중심으로 같은 거리, 양옆 각도)
+            if (AwakenActive)
+                foreach (float side in new[] { -_awakenSpread, _awakenSpread })
+                {
+                    Vector2 rotated = AimFrom + (Vector2)(Quaternion.Euler(0f, 0f, side) * (target - AimFrom));
+                    StartCoroutine(BasicCastRoutine(from, null, Player.ClampToMap(rotated), rate, element));
+                }
         }
 
         onDone?.Invoke(); // 쓰는 순간 끝 (구슬·폭발은 따로 진행, 바로 다른 행동 가능)
@@ -566,7 +612,11 @@ public class RabbitMageSkills : CharacterSkills
             Vector2 dir = aim.sqrMagnitude > 0.0001f ? aim.normalized : Vector2.right;
             Vector2 from = CastMuzzle();
             SoundManager.Instance.PlaySFXPitch("SFX/Gen_OrbFire", Mathf.Lerp(1.1f, 0.8f, charge));
-            StartCoroutine(BoltFlight(from, dir, mul, ConsumeElement()));
+            var boltElement = ConsumeElement();
+            StartCoroutine(BoltFlight(from, dir, mul, boltElement));
+            if (AwakenActive) // 대마도사 각성: 양옆으로 두 발 더
+                foreach (float side in new[] { -_awakenSpread, _awakenSpread })
+                    StartCoroutine(BoltFlight(from, Quaternion.Euler(0f, 0f, side) * dir, mul, boltElement));
             Player.RestartMainCooldown(); // 쿨타임은 쏜 순간부터
         }
         onDone?.Invoke();
@@ -966,11 +1016,11 @@ public class RabbitMageSkills : CharacterSkills
     }
 
     // 맞은 자리에서 노란 전기 불티가 사방으로 튀었다가 사라진다
-    IEnumerator ShockSparks(Vector2 center)
+    IEnumerator ShockSparks(Vector2 center, Color? tint = null)
     {
         const int count = 7;
         const float life = 0.3f;
-        Color color = ElementColor(Element.Shock);
+        Color color = tint ?? ElementColor(Element.Shock);
         var sparks = new SpriteRenderer[count];
         var vel = new Vector2[count];
         for (int i = 0; i < count; i++)
@@ -1060,8 +1110,10 @@ public class RabbitMageSkills : CharacterSkills
     // 강화: 폭발(닿거나 도착하면 범위 폭발) / 분열(맞힌 자리에서 가까운 적에게 새 마력탄) /
     //       궤도(쏘지 않고 주위를 돎) / 마력 붕괴(맞힌 적에게 디버프, 걸린 디버프 연장)
     bool _hasOrbExplode, _hasOrbSplit, _hasOrbOrbit, _hasOrbDecay;
+    bool _hasAwaken, _hasCannon, _hasJudge, _hasStarRain; // 필살기 강화
 
     float OrbManaCost => _orbMana * ManaCostMul; // 비전 가속 중이면 줄어든다
+    int OrbCount => _orbCount + (AwakenActive ? 1 : 0); // 대마도사 각성 중에는 한 발 더
     public override bool CanUseSuper => !LaserBusy && HasMana(OrbManaCost);
 
     public override IEnumerator SuperRoutine()
@@ -1074,10 +1126,11 @@ public class RabbitMageSkills : CharacterSkills
         SoundManager.Instance.PlaySFXPitch("SFX/Gen_MagicCast", 0.85f);
 
         // 플레이어 주위에 마력탄을 만든다 (발사될 때까지 플레이어를 따라다닌다)
-        var orbs = new GameObject[_orbCount];
-        for (int i = 0; i < _orbCount; i++)
+        int count = OrbCount;
+        var orbs = new GameObject[count];
+        for (int i = 0; i < count; i++)
         {
-            var sr = MakeSprite("ManaOrb", _orbSprite, (Vector2)transform.position + OrbOffset(i), 8, Magic(1f), 0.55f);
+            var sr = MakeSprite("ManaOrb", _orbSprite, (Vector2)transform.position + OrbOffset(i, count), 8, Magic(1f), 0.55f);
             if (sr == null) continue;
             orbs[i] = sr.gameObject;
             _pendingOrbs.Add(orbs[i]);
@@ -1086,12 +1139,12 @@ public class RabbitMageSkills : CharacterSkills
 
         float t = 0f, next = _orbAppearTime;
         int fired = 0;
-        while (fired < _orbCount)
+        while (fired < count)
         {
             t += Time.deltaTime;
-            for (int j = fired; j < _orbCount; j++)
+            for (int j = fired; j < count; j++)
                 if (orbs[j] != null)
-                    orbs[j].transform.position = (Vector2)transform.position + OrbOffset(j) + Vector2.up * (Mathf.Sin(t * 18f + j) * 0.05f);
+                    orbs[j].transform.position = (Vector2)transform.position + OrbOffset(j, count) + Vector2.up * (Mathf.Sin(t * 18f + j) * 0.05f);
 
             if (t >= next)
             {
@@ -1109,9 +1162,9 @@ public class RabbitMageSkills : CharacterSkills
     }
 
     // i번째 마력탄의 자리 (위쪽부터 같은 간격)
-    Vector2 OrbOffset(int i)
+    Vector2 OrbOffset(int i, int count)
     {
-        float angle = (90f + 360f / Mathf.Max(1, _orbCount) * i) * Mathf.Deg2Rad;
+        float angle = (90f + 360f / Mathf.Max(1, count) * i) * Mathf.Deg2Rad;
         return new Vector2(Mathf.Cos(angle), Mathf.Sin(angle)) * _orbSpawnRadius;
     }
 
@@ -1307,7 +1360,7 @@ public class RabbitMageSkills : CharacterSkills
     void SpawnOrbitGroup()
     {
         var group = new OrbitGroup { phase = UnityEngine.Random.Range(0f, 360f), until = Time.time + _orbitDuration };
-        for (int i = 0; i < _orbCount; i++)
+        for (int i = 0; i < OrbCount; i++)
         {
             var sr = MakeSprite("OrbitOrb", _orbSprite, transform.position, 9, Magic(1f), 0.45f);
             if (sr == null) continue;
@@ -1400,12 +1453,24 @@ public class RabbitMageSkills : CharacterSkills
     // ── 필살기: 마력 레이저 ──────────────────────────────────
     // 쿨타임 대신 "게이지식 필살기" 훅을 쓴다: 마나가 _laserMinMana 이상일 때만 사용 가능
     public override bool UsesSpecialGauge => true;
-    public override float SpecialGaugeShadow => LaserBusy || _mana >= _laserMinMana ? 0f : 1f - _mana / _laserMinMana;
-    public override float SpecialGaugeLeft => LaserBusy ? 0f : Mathf.Max(0f, Mathf.Ceil(_laserMinMana - _mana));
-    public override bool TryUseSpecialGauge() => !LaserBusy && HasMana(_laserMinMana);
+    // 대마도사 각성은 따로 쿨타임이 있다 (쓴 순간부터)
+    float AwakenCooldownLeft => _hasAwaken ? Mathf.Max(0f, _awakenReadyTime - Time.time) : 0f;
+
+    public override float SpecialGaugeShadow => AwakenActive ? 1f - Mathf.Clamp01((_awakenUntil - Time.time) / _awakenDuration) // 각성 남은 시간
+        : AwakenCooldownLeft > 0f ? Mathf.Clamp01(AwakenCooldownLeft / _awakenCooldown)                                        // 각성 쿨타임
+        : LaserBusy || _mana >= _laserMinMana ? 0f : 1f - _mana / _laserMinMana;
+    public override float SpecialGaugeLeft => AwakenActive ? Mathf.Ceil(_awakenUntil - Time.time)
+        : AwakenCooldownLeft > 0f ? Mathf.Ceil(AwakenCooldownLeft)
+        : LaserBusy ? 0f : Mathf.Max(0f, Mathf.Ceil(_laserMinMana - _mana));
+    public override bool TryUseSpecialGauge() => !LaserBusy && !AwakenActive && AwakenCooldownLeft <= 0f && HasMana(_laserMinMana);
 
     public override IEnumerator SpecialRoutine()
     {
+        // 강화가 필살기 자체를 바꾸는 경우
+        if (_hasAwaken) { yield return AwakenRoutine(); yield break; }
+        if (_hasCannon) { yield return CannonRoutine(); yield break; }
+        if (_hasStarRain) { StartStarRain(); yield break; }
+
         _laserCharging = true;
         _laserCancel = false;
         MarkSpend();
@@ -1437,12 +1502,23 @@ public class RabbitMageSkills : CharacterSkills
         SoundManager.Instance.PlaySFX("SFX/Gen_LaserFire");
         IngameManager.Instance.ShakeCamera(0.15f, 0.12f);
 
-        float tick = 0f, life = 0f;
+        float tick = 0f, life = 0f, judgeTimer = 0f;
         while (!_laserCancel && !Player.IsGameOver && _mana > 0f)
         {
             float dt = Time.deltaTime;
             life += dt;
-            _mana = Mathf.Max(0f, _mana - _laserManaPerSecond * ManaCostMul * dt); // 비전 가속 중에는 줄어든다
+            _mana = Mathf.Max(0f, _mana - _laserManaPerSecond * ManaCostMul * (_hasJudge ? _judgeDrainRate : 1f) * dt); // 비전 가속·천벌의 빛이면 줄어든다
+
+            // 천벌의 빛: 레이저 중 일정 간격마다 몸에서 마력탄이 튀어나와 적에게 빛줄기
+            if (_hasJudge)
+            {
+                judgeTimer += dt;
+                if (judgeTimer >= _judgeInterval)
+                {
+                    judgeTimer -= _judgeInterval;
+                    JudgeVolley();
+                }
+            }
             MarkSpend();
 
             // 커서 쪽으로 느리게 따라 돈다
@@ -1598,6 +1674,418 @@ public class RabbitMageSkills : CharacterSkills
         }
     }
 
+    // ── 필살기 강화: 천벌의 빛 (레이저 강화) ─────────────────
+    // 레이저 마나 소모가 줄고, 레이저 중 일정 간격마다 몸에서 마력탄이 튀어나와 가까운 적에게 빛줄기를 한 번 쏘고 사라진다
+    void JudgeVolley()
+    {
+        // 가까운 적부터 차례로 하나씩 (적이 마력탄보다 적으면 다시 처음부터)
+        var enemies = new List<EnemyBase>();
+        foreach (var e in FindObjectsByType<EnemyBase>(FindObjectsSortMode.None))
+            if (!e.IsDead && e.gameObject.activeInHierarchy) enemies.Add(e);
+        Vector2 me = transform.position;
+        enemies.Sort((a, b) => ((Vector2)a.transform.position - me).sqrMagnitude.CompareTo(((Vector2)b.transform.position - me).sqrMagnitude));
+
+        float baseAngle = UnityEngine.Random.Range(0f, 360f);
+        for (int i = 0; i < _judgeOrbCount; i++)
+        {
+            float a = (baseAngle + 360f / _judgeOrbCount * i) * Mathf.Deg2Rad;
+            var target = enemies.Count > 0 ? enemies[i % enemies.Count] : null;
+            StartCoroutine(JudgeOrbRoutine(new Vector2(Mathf.Cos(a), Mathf.Sin(a)), target));
+        }
+        SoundManager.Instance.PlaySFXVaried("SFX/Gen_OrbFire", 0.08f, 1.2f);
+    }
+
+    IEnumerator JudgeOrbRoutine(Vector2 outDir, EnemyBase target)
+    {
+        var orb = MakeSprite("JudgeOrb", _orbSprite, transform.position, 12, Color.white, 0.35f);
+        if (orb == null) yield break;
+
+        // 몸에서 바깥쪽으로 튀어나온다 (플레이어를 따라 움직이며)
+        float t = 0f;
+        while (t < _judgePopTime)
+        {
+            if (orb == null) yield break;
+            t += Time.deltaTime;
+            float k = 1f - (1f - t / _judgePopTime) * (1f - t / _judgePopTime);
+            orb.transform.position = (Vector2)transform.position + outDir * (1.1f * k) + Vector2.up * 0.3f;
+            orb.color = Color.Lerp(Color.white, Magic(1f), k);
+            yield return null;
+        }
+        Vector2 from = orb.transform.position;
+        Destroy(orb.gameObject);
+
+        if (target == null || target.IsDead || !target.gameObject.activeInHierarchy) target = NearestEnemy(from, null);
+        if (target == null) { StartCoroutine(RingBurst(from, 0.25f, 0.12f)); yield break; }
+
+        // 빛줄기 한 번
+        Vector2 to = target.transform.position;
+        StartCoroutine(BeamFlash(from, to, 0.18f, 0.22f));
+        StartCoroutine(RingBurst(from, 0.3f, 0.12f));
+        DamageEnemy(target, _judgeDamageRate * SpecialMul, AttackType.Special, 0.04f);
+        VFXManager.Instance.Play("HitSpark", to);
+    }
+
+    // 곧은 빛줄기가 번쩍였다가 가늘어지며 사라진다
+    IEnumerator BeamFlash(Vector2 from, Vector2 to, float width, float life)
+    {
+        var go = new GameObject("BeamFlash");
+        var glow = go.AddComponent<LineRenderer>();
+        var coreGo = new GameObject("Core");
+        coreGo.transform.SetParent(go.transform, false);
+        var core = coreGo.AddComponent<LineRenderer>();
+        foreach (var (line, order) in new[] { (glow, 12), (core, 13) })
+        {
+            if (EffectMaterial != null) line.sharedMaterial = EffectMaterial;
+            line.sortingLayerID = SortingLayer;
+            line.sortingOrder = order;
+            line.useWorldSpace = true;
+            line.positionCount = 2;
+            line.SetPosition(0, from);
+            line.SetPosition(1, to);
+            line.numCapVertices = 4;
+        }
+
+        float t = 0f;
+        while (t < life)
+        {
+            t += Time.deltaTime;
+            float k = Mathf.Clamp01(t / life);
+            float w = width * (1f - k * k);
+            glow.widthMultiplier = w * 2.2f;
+            core.widthMultiplier = w * 0.7f;
+            glow.startColor = glow.endColor = Magic(0.6f * (1f - k));
+            core.startColor = core.endColor = new Color(1f, 1f, 1f, 1f - k);
+            yield return null;
+        }
+        Destroy(go);
+    }
+
+    // ── 필살기 강화: 차지 캐논 ───────────────────────────────
+    // 기본 차징 후 계속 누르고 있으면 마나를 써서 더 모은다. 놓거나 끝까지 모으거나 마나가 떨어지면 굵은 빔을 한 번에 쏜다
+    IEnumerator CannonRoutine()
+    {
+        _laserCharging = true;
+        _laserCancel = false;
+        MarkSpend();
+        Player.SetMoveSpeedRate(_cannonMoveRate);
+        _laserDir = AimDir();
+
+        SoundManager.Instance.PlaySFX("SFX/Gen_LaserCharge");
+        _chargeFx = VFXManager.Instance.PlayAttached("SpecialCharge", transform);
+
+        // 조준선: 모을수록 굵고 밝아진다
+        _laserRoot = new GameObject("CannonAim");
+        _laserGlow = MakeLine("Aim", 10, Magic(0.25f), Magic(0f));
+
+        float held = 0f, blink = 0f, stepSound = 0f, spent = 0f;
+        bool white = false;
+        while (true)
+        {
+            if (_laserCancel || Player.IsGameOver) { CleanupLaser(); yield break; }
+            float dt = Time.deltaTime;
+            held += dt;
+            _laserDir = AimDir();
+            MarkSpend();
+
+            float extra = held - _cannonBaseCharge;
+            if (extra > 0f)
+            {
+                if (!Player.IsSpecialKeyHeld) break;                           // 놓으면 발사
+                float use = Mathf.Min(_mana, _cannonManaPerSecond * ManaCostMul * dt);
+                _mana -= use;
+                spent += use; // 더 모으는 동안 마나 소모
+                if (_mana <= 0f) break;                                       // 마나를 다 쓰면 발사
+                stepSound += dt;
+                if (stepSound >= 0.5f) { stepSound = 0f; SoundManager.Instance.PlaySFXPitch("SFX/Gen_ChargeStep", 0.9f + extra * 0.25f, 0.7f); }
+            }
+
+            float charge = Mathf.Clamp01(spent / _maxMana);
+            blink += dt;
+            if (blink >= Mathf.Lerp(0.1f, 0.04f, charge)) { blink = 0f; white = !white; Player.SetFlash(white ? 0.7f : 0f); }
+            if (_laserGlow != null)
+            {
+                Vector2 a = LaserOrigin;
+                _laserGlow.SetPosition(0, a);
+                _laserGlow.SetPosition(1, a + _laserDir * _laserLength);
+                _laserGlow.widthMultiplier = Mathf.Lerp(0.05f, 0.25f, charge) * (1f + Mathf.Sin(held * 30f) * 0.2f);
+            }
+            yield return null;
+        }
+
+        float c = Mathf.Clamp01(spent / _maxMana);
+        Player.SetFlash(0f);
+        ReturnChargeFx();
+        if (_laserRoot != null) Destroy(_laserRoot);
+        _laserRoot = null; _laserGlow = null;
+
+        FireCannon(c);
+        CleanupLaser();
+    }
+
+    void FireCannon(float charge)
+    {
+        Vector2 origin = LaserOrigin;
+        float width = Mathf.Lerp(_cannonWidthMin, _cannonWidthMax, charge) * Player.RangeMultiplier;
+        float rate = Mathf.Lerp(_cannonDamageMin, _cannonDamageMax, charge) * SpecialMul;
+        Vector2 center = origin + _laserDir * (_laserLength * 0.5f);
+        float angle = Mathf.Atan2(_laserDir.y, _laserDir.x) * Mathf.Rad2Deg;
+
+        var hitEnemies = new HashSet<EnemyBase>();
+        var hitChests = new HashSet<ChestObject>();
+        foreach (var col in Physics2D.OverlapBoxAll(center, new Vector2(_laserLength, width), angle))
+        {
+            if (col.TryGetComponent(out EnemyHitbox _))
+            {
+                var enemy = col.GetComponentInParent<EnemyBase>();
+                if (enemy == null || enemy.IsDead || !hitEnemies.Add(enemy)) continue;
+                DamageEnemy(enemy, rate, AttackType.Special, 0.12f);
+                VFXManager.Instance.Play("CritHitVFX", enemy.transform.position);
+                continue;
+            }
+            var chest = col.GetComponentInParent<ChestObject>();
+            if (chest != null && chest.gameObject.activeInHierarchy && hitChests.Add(chest))
+                chest.TakeDamage(Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn() * rate)));
+        }
+
+        StartCoroutine(CannonBeamVisual(origin, _laserDir, width));
+        StartCoroutine(RingBurst(origin, 1f + charge, 0.3f));
+        SoundManager.Instance.PlaySFX("SFX/Gen_LaserFire");
+        SoundManager.Instance.PlaySFX("SFX/HeavyHit", 0.5f + charge * 0.5f);
+        DG.Tweening.DOTween.Complete(IngameManager.CamShakeId);
+        IngameManager.Instance.ShakeCamera(0.25f + charge * 0.2f, 0.18f + charge * 0.22f);
+    }
+
+    // 굵은 빔이 번쩍 뻗었다가 가늘어지며 사라진다
+    IEnumerator CannonBeamVisual(Vector2 origin, Vector2 dir, float width)
+    {
+        var root = new GameObject("CannonBeam");
+        LineRenderer Make(string name, int order)
+        {
+            var go = new GameObject(name);
+            go.transform.SetParent(root.transform, false);
+            var line = go.AddComponent<LineRenderer>();
+            if (EffectMaterial != null) line.sharedMaterial = EffectMaterial;
+            line.sortingLayerID = SortingLayer;
+            line.sortingOrder = order;
+            line.useWorldSpace = true;
+            line.positionCount = 2;
+            line.numCapVertices = 8;
+            line.SetPosition(0, origin);
+            line.SetPosition(1, origin + dir * _laserLength);
+            return line;
+        }
+        var glow = Make("Glow", 10);
+        var core = Make("Core", 11);
+
+        const float life = 0.45f;
+        float t = 0f;
+        while (t < life)
+        {
+            t += Time.deltaTime;
+            float k = Mathf.Clamp01(t / life);
+            float open = Mathf.Clamp01(t / 0.05f);
+            float w = width * open * (1f - k * k);
+            glow.widthMultiplier = w * 1.4f;
+            core.widthMultiplier = w * 0.55f;
+            glow.startColor = Magic(0.75f * (1f - k)); glow.endColor = Magic(0f);
+            core.startColor = new Color(1f, 1f, 1f, 1f - k); core.endColor = new Color(1f, 1f, 1f, 0f);
+            yield return null;
+        }
+        Destroy(root);
+    }
+
+    // ── 필살기 강화: 대마도사 각성 ───────────────────────────
+    // 일정 시간 각성: 기본기가 3갈래, 특수기 마력탄 한 발 추가, 이동속도 증가. 끝나면 마나가 0이 된다
+    static readonly object AwakenSpeedKey = new object();
+    float _awakenUntil, _awakenReadyTime;
+    bool _awakenOn;
+    SpriteRenderer _awakenCircle, _awakenGlow;
+
+    bool AwakenActive => _awakenOn && Time.time < _awakenUntil;
+
+    IEnumerator AwakenRoutine()
+    {
+        _awakenOn = true;
+        _awakenReadyTime = Time.time + _awakenCooldown;
+        _awakenUntil = Time.time + _awakenDuration;
+        Player.SetSpeedModifier(AwakenSpeedKey, _awakenMoveRate);
+
+        // 발동 연출: 크게 퍼지는 고리 + 번쩍 + 화면 흔들림
+        StartCoroutine(RingBurst(transform.position, 3f, 0.45f));
+        StartCoroutine(RingBurst(transform.position, 1.6f, 0.3f, Color.white));
+        SoundManager.Instance.PlaySFX("SFX/Gen_LaserFire");
+        SoundManager.Instance.PlaySFXPitch("SFX/Gen_Buff", 0.8f);
+        IngameManager.Instance.ShakeCamera(0.2f, 0.15f);
+        Player.SetFlash(1f);
+        yield return new WaitForSeconds(0.08f);
+        Player.SetFlash(0f);
+
+        // 발밑 마법진 + 몸의 빛 (UpdateAwaken이 돌리고 끝나면 지운다)
+        _awakenCircle = MakeSprite("AwakenCircle", _ringSprite, transform.position, 1, Magic(0.6f), 2.4f);
+        _awakenGlow = MakeSprite("AwakenGlow", _orbSprite, transform.position, 2, Magic(0.35f), 2f);
+    }
+
+    void UpdateAwaken()
+    {
+        if (!_awakenOn) return;
+        if (Time.time >= _awakenUntil) { EndAwaken(true); return; }
+
+        float pulse = 1f + Mathf.Sin(Time.time * 8f) * 0.06f;
+        if (_awakenCircle != null)
+        {
+            _awakenCircle.transform.position = transform.position + Vector3.down * 0.3f;
+            _awakenCircle.transform.Rotate(0f, 0f, 90f * Time.deltaTime);
+        }
+        if (_awakenGlow != null)
+        {
+            _awakenGlow.transform.position = transform.position;
+            _awakenGlow.transform.localScale = Vector3.one * (2f / Mathf.Max(0.01f, _orbSprite.bounds.size.x)) * pulse;
+        }
+        // 끝나기 1초 전부터 깜빡여서 알려준다
+        bool warn = _awakenUntil - Time.time < 1f && Mathf.Sin(Time.time * 25f) > 0f;
+        if (_awakenGlow != null) _awakenGlow.enabled = !warn;
+    }
+
+    /// <param name="natural">시간이 다 되어 끝났으면 true (마나를 비운다)</param>
+    void EndAwaken(bool natural, bool restorePlayer = true)
+    {
+        if (!_awakenOn) return;
+        _awakenOn = false;
+        if (_awakenCircle != null) Destroy(_awakenCircle.gameObject);
+        if (_awakenGlow != null) Destroy(_awakenGlow.gameObject);
+        _awakenCircle = _awakenGlow = null;
+        if (!restorePlayer) return;
+
+        Player.ClearSpeedModifier(AwakenSpeedKey);
+        if (natural)
+        {
+            _mana = 0f;
+            MarkSpend();
+            UpdateManaBar();
+            StartCoroutine(RingBurst(transform.position, 1.2f, 0.3f, new Color(0.6f, 0.6f, 0.7f)));
+            SoundManager.Instance.PlaySFX("SFX/Gen_BuffEnd");
+        }
+    }
+
+    // ── 필살기 강화: 별의 비 ─────────────────────────────────
+    // 남은 마나를 전부 써서 (쓴 마나만큼) 유성을 커서 주변에 쏟아 붓는다. 비가 내리는 동안 플레이어는 자유롭게 움직인다
+    static readonly Color StarColor = new Color(1f, 0.88f, 0.5f);
+    Coroutine _starRainRoutine;
+    SpriteRenderer _starCircle;
+    readonly List<GameObject> _starObjects = new(); // 떨어지는 중인 유성·그림자 (정리용)
+
+    void StartStarRain()
+    {
+        int count = Mathf.FloorToInt(_mana / _starManaPerMeteor);
+        if (count <= 0) return;
+        _mana = 0f;
+        MarkSpend();
+        UpdateManaBar();
+
+        if (_starRainRoutine != null) StopCoroutine(_starRainRoutine);
+        _starRainRoutine = StartCoroutine(StarRainRoutine(count)); // 이 컴포넌트에서 돌린다 → 플레이어는 바로 다른 행동 가능
+    }
+
+    IEnumerator StarRainRoutine(int count)
+    {
+        // 커서 위쪽 하늘에 천천히 도는 큰 마법진
+        if (_starCircle == null) _starCircle = MakeSprite("StarCircle", _ringSprite, Utils.GetMousePos(), 2, Tint(StarColor, 0f), _starAreaRadius * 2f);
+        SoundManager.Instance.PlaySFXPitch("SFX/Gen_Buff", 0.7f);
+        SoundManager.Instance.PlaySFX("SFX/Gen_LaserCharge", 0.6f);
+
+        float fadeIn = 0f;
+        float next = 0.25f; // 마법진이 뜨고 잠깐 뒤부터 떨어진다
+        float t = 0f;
+        int dropped = 0;
+        while (dropped < count)
+        {
+            t += Time.deltaTime;
+            fadeIn = Mathf.Min(1f, fadeIn + Time.deltaTime * 4f);
+            Vector2 center = Player.ClampToMap(Utils.GetMousePos());
+            UpdateStarCircle(center, fadeIn);
+
+            if (t >= next)
+            {
+                next += _starInterval;
+                Vector2 impact = Player.ClampToMap(center + UnityEngine.Random.insideUnitCircle * _starAreaRadius);
+                StartCoroutine(MeteorRoutine(impact));
+                dropped++;
+            }
+            yield return null;
+        }
+
+        // 마지막 유성이 떨어질 때까지 마법진을 남겼다가 사라지게
+        float fade = 0f;
+        while (fade < _starWarnTime + 0.3f)
+        {
+            fade += Time.deltaTime;
+            UpdateStarCircle(Player.ClampToMap(Utils.GetMousePos()), 1f - fade / (_starWarnTime + 0.3f));
+            yield return null;
+        }
+        if (_starCircle != null) Destroy(_starCircle.gameObject);
+        _starCircle = null;
+        _starRainRoutine = null;
+    }
+
+    void UpdateStarCircle(Vector2 cursor, float alpha)
+    {
+        if (_starCircle == null) return;
+        _starCircle.transform.position = cursor;
+        _starCircle.transform.Rotate(0f, 0f, 40f * Time.deltaTime);
+        _starCircle.color = Tint(StarColor, 0.55f * Mathf.Clamp01(alpha));
+    }
+
+    // 유성 하나: 떨어질 자리에 그림자가 커지는 동안 위에서 비스듬히 떨어져 펑
+    IEnumerator MeteorRoutine(Vector2 impact)
+    {
+        var shadow = MakeSprite("MeteorShadow", _circleSprite, impact, 2, new Color(0.1f, 0.12f, 0.25f, 0.35f), _starBlastRadius * 2f);
+        Vector3 shadowFull = shadow != null ? shadow.transform.localScale : Vector3.zero;
+        Vector2 start = impact + new Vector2(-2.5f, 4.3f); // 왼쪽 위에서 60° 정도로 비스듬히
+        var meteor = MakeSprite("Meteor", _orbSprite, start, 14, Color.white, 0.5f);
+        if (meteor != null)
+        {
+            var trail = AddTrail(meteor.gameObject, 0.18f, 0.35f);
+            var g = new Gradient();
+            g.SetKeys(new[] { new GradientColorKey(Color.white, 0f), new GradientColorKey(StarColor, 0.4f), new GradientColorKey(MagicColor, 1f) },
+                      new[] { new GradientAlphaKey(1f, 0f), new GradientAlphaKey(0f, 1f) });
+            trail.colorGradient = g;
+        }
+        if (shadow != null) _starObjects.Add(shadow.gameObject);
+        if (meteor != null) _starObjects.Add(meteor.gameObject);
+
+        float t = 0f;
+        while (t < _starWarnTime)
+        {
+            t += Time.deltaTime;
+            float k = Mathf.Clamp01(t / _starWarnTime);
+            if (shadow != null) shadow.transform.localScale = shadowFull * Mathf.Lerp(0.2f, 1f, k);
+            if (meteor != null) meteor.transform.position = Vector2.Lerp(start, impact, k * k); // 점점 빨라지며
+            yield return null;
+        }
+        if (shadow != null) { _starObjects.Remove(shadow.gameObject); Destroy(shadow.gameObject); }
+        if (meteor != null) { _starObjects.Remove(meteor.gameObject); HideOrb(meteor.gameObject); }
+
+        // 펑
+        float radius = _starBlastRadius * Player.RangeMultiplier;
+        StartCoroutine(RingBurst(impact, radius, 0.25f, StarColor));
+        StartCoroutine(ShockSparks(impact, StarColor));
+        SoundManager.Instance.PlaySFXVaried("SFX/Gen_MagicBurst", 0.1f, 0.8f);
+        IngameManager.Instance.ShakeCamera(0.05f, 0.04f);
+        // 피해는 떨어진 자리가 아니라 지금 별의 비 범위(커서 주변) 안의 모든 적에게 (범위 안이면 확실히 맞는다)
+        Vector2 area = Player.ClampToMap(Utils.GetMousePos());
+        HitCircle(area, _starAreaRadius * Player.RangeMultiplier, _starDamageRate * SpecialMul, AttackType.Special);
+    }
+
+    void ClearStarRain()
+    {
+        if (_starRainRoutine != null) StopCoroutine(_starRainRoutine);
+        _starRainRoutine = null;
+        if (_starCircle != null) Destroy(_starCircle.gameObject);
+        _starCircle = null;
+        foreach (var go in _starObjects) if (go != null) Destroy(go);
+        _starObjects.Clear();
+    }
+
     // ── 상태 정리 ────────────────────────────────────────────
     void ClearPendingOrbs()
     {
@@ -1624,6 +2112,9 @@ public class RabbitMageSkills : CharacterSkills
         CleanupLaser();
         ClearPendingOrbs();
         ClearOrbits();
+        EndAwaken(false);
+        _awakenReadyTime = 0f; // 다른 스킬처럼 노드 이동·재시작 때 쿨타임 초기화
+        ClearStarRain();
         CancelBoltCharge(true);
         _comboStacks = 0;
         _hasteUntil = 0f;
@@ -1636,6 +2127,9 @@ public class RabbitMageSkills : CharacterSkills
         CleanupLaser();
         ClearPendingOrbs();
         ClearOrbits();
+        EndAwaken(false);
+        _awakenReadyTime = 0f; // 다른 스킬처럼 노드 이동·재시작 때 쿨타임 초기화
+        ClearStarRain();
         CancelBoltCharge(true);
         _comboStacks = 0;
         _hasteUntil = 0f;
@@ -1652,6 +2146,8 @@ public class RabbitMageSkills : CharacterSkills
         CleanupLaser(restorePlayer: false);
         ClearPendingOrbs();
         ClearOrbits();
+        EndAwaken(false, restorePlayer: false);
+        ClearStarRain();
         CancelBoltCharge(false);
         ClearWisps();
         if (_elementIcon != null) Destroy(_elementIcon.gameObject);

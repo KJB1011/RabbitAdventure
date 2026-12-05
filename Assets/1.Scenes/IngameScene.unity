@@ -17494,6 +17494,14 @@ MonoBehaviour:
     - {fileID: 11400000, guid: bc89a36e272c481194d8a2866643a619, type: 2}
     - {fileID: 11400000, guid: f0cf87c547a243488effc2de35eb2878, type: 2}
     - {fileID: 11400000, guid: e170cb896af14149a971ff741f348624, type: 2}
+  - characterId: rabbit_mage
+    skill: 3
+    required: 5
+    upgrades:
+    - {fileID: 11400000, guid: da7e69716c124411b84f3608f97a3eb3, type: 2}
+    - {fileID: 11400000, guid: 199207f997e44cb5bb8e3c401d261b35, type: 2}
+    - {fileID: 11400000, guid: 574f15db145e4a5db84cad93b62f9312, type: 2}
+    - {fileID: 11400000, guid: dd7287dc54ba4695adaa26a4c144eb96, type: 2}
   _purchaseFillRatio: 1
   _choiceTitleFormat: "{0} \uAC15\uD654\uB97C \uD558\uB098 \uC120\uD0DD\uD558\uC138\uC694"
   _choiceCount: 3
