@@ -10,12 +10,10 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: bf5f2c51ee724450a15eea93d0479099, type: 3}
-  m_Name: SpecialSpirit
+  m_Name: SpecialSpiritBlade
   m_EditorClassIdentifier: Assembly-CSharp::SkillUpgradeSO
   skill: 3
   type: 16
-  upgradeName: "\uD22C\uC9C0 \uCDA9\uC804"
-  description: "\uD544\uC0B4\uAE30\uC5D0 \uCFE8\uD0C0\uC784\uC774 \uC5C6\uC5B4\uC9C0\uACE0,\n\uC801\uC744
-    40\uBC88 \uB9DE\uD788\uBA74 \uC0AC\uC6A9\uD560 \uC218 \uC788\uC2B5\uB2C8\uB2E4.\n\uD53C\uD574
-    2500%"
+  upgradeName: "\uC601\uAC80 \uD574\uBC29"
+  description: "8\uCD08 \uB3D9\uC548 \uAC80\uC774 \uBE5B\uC758 \uAC80\uC73C\uB85C \uBC14\uB01D\uB2C8\uB2E4\n\uAE30\uBCF8\uAE30\uB9C8\uB2E4 \uAC80\uAE30\uAC00 \uB0A0\uC544\uAC00\uACE0 (100%), \uD2B9\uC218\uAE30 \uCFE8\uD0C0\uC784 \uC808\uBC18\n\uB05D\uB0A0 \uB54C \uD654\uBA74\uC758 \uBAA8\uB4E0 \uC801\uC744 \uD55C \uBC88 \uB354 \uBCB1\uB2C8\uB2E4 (1500%)"
   icon: {fileID: 21300000, guid: 65907579cc2e26e47af8fc2e119582c1, type: 3}

@@ -50,13 +50,19 @@ public class RabbitSwordSkills : CharacterSkills
     }
 
     // ── 기본기 ───────────────────────────────────────────────
-    public override void StartBasic(Action onDone) => Player.Attack.AttackStart(onDone);
+    public override void StartBasic(Action onDone)
+    {
+        Player.Attack.AttackStart(onDone);
+        if (_upgrades != null) _upgrades.OnBasicStarted(); // 영검 해방 중이면 검기
+    }
 
     public override float ConsumeAttackEmpower() => _upgrades != null ? _upgrades.ConsumeAttackEmpower() : 1f;
 
     // ── 특수기 ───────────────────────────────────────────────
     public override IEnumerator SuperRoutine()
     {
+        if (_upgrades != null) _upgrades.OnSuperStarted(); // 영검 해방 중이면 쿨타임 일부 돌려받기
+
         // 특수기 강화(모아베기 등)를 골랐으면 그 동작으로
         // (StartCoroutine 대신 그대로 이어서 실행 → PlayerController가 노드 이동 때 한꺼번에 멈출 수 있게)
         if (_upgrades != null && _upgrades.HasSuperUpgrade)
@@ -157,6 +163,13 @@ public class RabbitSwordSkills : CharacterSkills
     // ── 필살기 ───────────────────────────────────────────────
     public override IEnumerator SpecialRoutine()
     {
+        // 강화(섬광 질주·하늘 가르기·영검 해방)가 필살기를 통째로 바꾸는 경우
+        if (_upgrades != null && _upgrades.OverridesSpecial)
+        {
+            yield return _upgrades.SpecialOverrideRoutine();
+            yield break;
+        }
+
         Player.IsAttacking = true;
         Player.BeginEmpoweredAttack();
 
@@ -195,9 +208,9 @@ public class RabbitSwordSkills : CharacterSkills
 
     void DealSpecialDamage()
     {
-        float rate = _upgrades != null ? _upgrades.SpecialDamageRate(_specialDamageMultiplier) : _specialDamageMultiplier;
+        float rate = _specialDamageMultiplier;
         DealSpecialHit(rate);
-        if (_upgrades != null) _upgrades.OnSpecialDamageDealt(); // 필살기 강화별 추가 효과 (연속 일섬, 달의 가호, 탄막 반사)
+        if (_upgrades != null) _upgrades.OnSpecialDamageDealt(); // 연속 일섬: 추가 섬격
     }
 
     /// <summary>화면의 모든 적·상자에 한 번 피해 (필살기 강화 "연속 일섬"이 여러 번 부른다)</summary>
@@ -231,11 +244,6 @@ public class RabbitSwordSkills : CharacterSkills
             SoundManager.Instance.PlaySFX("SFX/Player_SwordHit");
     }
 
-    // ── 필살기 게이지 (강화 "투지 충전") ──────────────────────
-    public override bool UsesSpecialGauge => _upgrades != null && _upgrades.UsesSpiritGauge;
-    public override float SpecialGaugeShadow => _upgrades != null ? _upgrades.SpiritShadow : 0f;
-    public override float SpecialGaugeLeft => _upgrades != null ? _upgrades.SpiritHitsLeft : 0f;
-    public override bool TryUseSpecialGauge() => _upgrades == null || _upgrades.TryUseSpiritGauge();
 
     // ── 회피기 (강화: 질풍베기·연속 도약·도약의 일격·방패 돌진) ──
     public override float DashDistanceRate => _upgrades != null ? _upgrades.DashDistanceRate : 1f;
@@ -249,7 +257,6 @@ public class RabbitSwordSkills : CharacterSkills
 
     // ── 피격 · 적중 ──
     public override bool TryBlockHit() => _upgrades != null && _upgrades.TryParry();
-    public override void OnEnemyHit() { if (_upgrades != null) _upgrades.OnEnemyHit(); }
 
     // ── 숙련도 강화 ──
     public override bool ApplyUpgrade(SkillUpgradeType type) => _upgrades != null && _upgrades.Apply(type);

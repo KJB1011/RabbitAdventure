@@ -15,6 +15,5 @@ MonoBehaviour:
   skill: 3
   type: 13
   upgradeName: "\uC5F0\uC18D \uC77C\uC12C"
-  description: "\uD544\uC0B4\uAE30\uAC00 5\uBC88 \uC5F0\uC18D\uC73C\uB85C \uBCB1\uB2C8\uB2E4.\n(\uD55C
-    \uBC88\uC5D0 700%, \uCD1D 3500%)"
+  description: "\uAE30\uBCF8 \uC77C\uC12C(3000%) \uB4A4\uC5D0 \uCD94\uAC00 \uC12C\uACA9 4\uBC88 (\uAC01 300%)"
   icon: {fileID: 21300000, guid: dce92d890a7122d4bb240bf15092223e, type: 3}

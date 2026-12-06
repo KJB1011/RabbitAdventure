@@ -62,10 +62,10 @@ public class Defines
         SuperParry = 11,          // 받아치기: 자세 중 맞으면 반격 (성공 시 쿨타임 감소)
         SuperSwordPlant = 12,     // 검 꽂기: 설치형 지속 피해
         // ── 필살기 ──
-        SpecialMultiSlash = 13,   // 연속 일섬: 5번 베기
-        SpecialMoonBlessing = 14, // 달의 가호: 피해↓ 쿨타임↓ + 공격력 버프
-        SpecialReflect = 15,      // 탄막 반사: 적 탄환을 검기로 되돌림
-        SpecialSpirit = 16,       // 투지 충전: 쿨타임 대신 적중 게이지
+        SpecialMultiSlash = 13,   // 연속 일섬: 기본 일섬 뒤 추가 섬격
+        SpecialFlashDash = 14,    // 섬광 질주
+        SpecialSkySplit = 15,     // 하늘 가르기
+        SpecialSpiritBlade = 16,  // 영검 해방
 
         // ══ 토끼 총잡이 (RabbitGunnerSkills에서 처리) ══
         // ── 기본기 ──

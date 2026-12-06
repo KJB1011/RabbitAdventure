@@ -17,7 +17,7 @@ using static Defines;
 public class RabbitSwordUpgrades : MonoBehaviour
 {
     enum SuperStyle { Normal, Charge, Spin, Parry, SwordPlant }
-    enum SpecialStyle { Normal, MultiSlash, MoonBlessing, Reflect, Spirit }
+    enum SpecialStyle { Normal, MultiSlash, FlashDash, SkySplit, SpiritBlade }
 
     // ── 기본기 ──
     [Header("기본기 강화 (모양·데미지는 PlayerAttack)")]
@@ -81,19 +81,39 @@ public class RabbitSwordUpgrades : MonoBehaviour
     [SerializeField] float _plantDamageRate = 1.2f;      // 한 번에 120%
 
     // ── 필살기 ──
-    [Header("필살기 강화")]
-    [SerializeField] float _multiSlashRate = 7f;         // 연속 일섬: 한 번에 700%
-    [SerializeField] int _multiSlashCount = 5;
+    [Header("필살기 강화: 연속 일섬")]
+    [SerializeField] int _multiSlashCount = 4;           // 첫 일섬 뒤 추가 섬격 수
+    [SerializeField] float _multiSlashExtraRate = 3f;
     [SerializeField] float _multiSlashInterval = 0.12f;
-    [SerializeField] float _moonRate = 18f;              // 달의 가호: 1800%
-    [SerializeField] float _moonCooldown = 9f;
-    [SerializeField] float _moonAtkBonus = 0.3f;         // 공격력 +30%
-    [SerializeField] float _moonBuffTime = 6f;
-    [SerializeField] float _reflectRate = 20f;           // 탄막 반사: 본 피해 2000%
-    [SerializeField] float _reflectWaveRate = 0.6f;      // 되돌린 검기 1개당 60%
-    [SerializeField] int _reflectMax = 20;
-    [SerializeField] float _spiritRate = 25f;            // 투지 충전: 2500%
-    [SerializeField] int _spiritRequiredHits = 40;       // 필요한 적중 수
+
+    [Header("필살기 강화: 섬광 질주")]
+    [SerializeField] float _flashStanceTime = 0.2f;
+    [SerializeField] int _flashMaxTargets = 6;
+    [SerializeField] int _flashSlashCount = 3;           // 적마다 베는 횟수
+    [SerializeField] float _flashSlashInterval = 0.07f;
+    [SerializeField] float _flashSlashRate = 6f;
+    [SerializeField] float _flashFinishRate = 12f;       // 마지막 X자 베기 (화면의 모든 적)
+
+    [Header("필살기 강화: 하늘 가르기")]
+    [SerializeField] float _skyRiseTime = 0.25f;
+    [SerializeField] float _skyAimTime = 0.6f;           // 떨어질 자리를 커서로 고르는 시간
+    [SerializeField] float _skyFallTime = 0.12f;
+    [SerializeField] float _skyImpactRadius = 2.5f;
+    [SerializeField] float _skyImpactRate = 25f;
+    [SerializeField] int _skyCrackCount = 5;
+    [SerializeField] float _skyCrackLength = 4.5f;
+    [SerializeField] float _skyCrackWidth = 0.6f;
+    [SerializeField] float _skyCrackDelay = 0.4f;
+    [SerializeField] float _skyCrackRate = 5f;
+
+    [Header("필살기 강화: 영검 해방")]
+    [SerializeField] float _bladeChargeTime = 0.5f;
+    [SerializeField] float _bladeDuration = 8f;
+    [SerializeField] float _bladeWaveRate = 1f;          // 기본기마다 나가는 검기
+    [SerializeField] float _bladeWaveSpeed = 14f;
+    [SerializeField] float _bladeWaveRange = 8f;
+    [SerializeField] float _bladeSuperRefund = 0.5f;     // 특수기 쿨타임 중 돌려받는 비율
+    [SerializeField] float _bladeFinishRate = 15f;       // 끝날 때 화면의 모든 적
 
     PlayerController _player;
     RabbitSwordSkills _sword; // 특수기 애니메이션(준비 자세·휘두르기)과 필살기 피해를 맡는 검사 스킬
@@ -115,11 +135,6 @@ public class RabbitSwordUpgrades : MonoBehaviour
     // 진행 상태
     bool _isDashEmpowerReady;
     bool _isParrying, _parrySucceeded;
-    int _spiritGauge;
-    Coroutine _moonBuffRoutine;
-    bool _isMoonBuffActive;
-
-    GameObject _moonAura;   // 달의 가호 동안 몸에 붙는 오라
     GameObject _chargeGlow; // 모아베기 중 몸에 붙는 빛
 
     readonly HashSet<EnemyBase> _galeHitEnemies = new();
@@ -135,18 +150,6 @@ public class RabbitSwordUpgrades : MonoBehaviour
     public float DashDistanceRate => _hasGale ? _galeDistanceRate : _hasShield ? _shieldDistanceRate : 1f;
     public float DashDurationRate => _hasGale ? _galeDurationRate : _hasShield ? _shieldDurationRate : 1f;
     public bool HasSuperUpgrade => _superStyle != SuperStyle.Normal;
-    public bool UsesSpiritGauge => _specialStyle == SpecialStyle.Spirit;
-    public float SpiritShadow => _spiritRequiredHits <= 0 ? 0f : 1f - Mathf.Clamp01((float)_spiritGauge / _spiritRequiredHits);
-    public float SpiritHitsLeft => Mathf.Max(0, _spiritRequiredHits - _spiritGauge);
-
-    public float SpecialDamageRate(float normalRate) => _specialStyle switch
-    {
-        SpecialStyle.MultiSlash => _multiSlashRate,
-        SpecialStyle.MoonBlessing => _moonRate,
-        SpecialStyle.Reflect => _reflectRate,
-        SpecialStyle.Spirit => _spiritRate,
-        _ => normalRate,
-    };
 
     // ══ 강화 적용 ═══════════════════════════════════════════════
 
@@ -190,17 +193,9 @@ public class RabbitSwordUpgrades : MonoBehaviour
 
             // 필살기
             case SkillUpgradeType.SpecialMultiSlash: _specialStyle = SpecialStyle.MultiSlash; break;
-            case SkillUpgradeType.SpecialMoonBlessing:
-                _specialStyle = SpecialStyle.MoonBlessing;
-                _player.SetSpecialCooldownDuration(_moonCooldown);
-                break;
-            case SkillUpgradeType.SpecialReflect: _specialStyle = SpecialStyle.Reflect; break;
-            case SkillUpgradeType.SpecialSpirit:
-                _specialStyle = SpecialStyle.Spirit;
-                _spiritGauge = _spiritRequiredHits; // 고르자마자 한 번은 쓸 수 있게
-                _player.SetSpecialCooldownDuration(0f);
-                _player.RefreshSkillUI(SKILL.SPECIAL);
-                break;
+            case SkillUpgradeType.SpecialFlashDash: _specialStyle = SpecialStyle.FlashDash; break;
+            case SkillUpgradeType.SpecialSkySplit: _specialStyle = SpecialStyle.SkySplit; break;
+            case SkillUpgradeType.SpecialSpiritBlade: _specialStyle = SpecialStyle.SpiritBlade; break;
 
             default:
                 return false;
@@ -214,9 +209,9 @@ public class RabbitSwordUpgrades : MonoBehaviour
     public void OnNodeMove()
     {
         StopAllCoroutines();
-        _moonBuffRoutine = null;
         _isParrying = false;
-        EndMoonBuff();
+        EndSpiritBlade(finish: false);
+        ClearSpecialTemp();
         ClearAttached(ref _chargeGlow);
         if (_shieldVisual != null) { _shieldVisual.DOKill(); _shieldVisual.gameObject.SetActive(false); }
     }
@@ -246,7 +241,6 @@ public class RabbitSwordUpgrades : MonoBehaviour
         OnNodeMove();
         _parrySucceeded = false;
         SetDashEmpowerReady(false);
-        if (UsesSpiritGauge) _spiritGauge = _spiritRequiredHits;
         _player.RefreshSkillUI(SKILL.SPECIAL);
     }
 
@@ -273,7 +267,6 @@ public class RabbitSwordUpgrades : MonoBehaviour
                 HitEnemy(enemy, center, damageRate * extraRate);
 
                 if (notifyType.HasValue) _player.NotifyAttackHit(enemy, notifyType.Value);
-                else OnEnemyHit();
                 count++;
                 continue;
             }
@@ -719,132 +712,459 @@ public class RabbitSwordUpgrades : MonoBehaviour
     }
 
     // ══ 필살기 ═════════════════════════════════════════════════
+    // 연속 일섬: 기본 일섬(유리 깨기) 뒤에 추가 섬격 (RabbitSwordSkills가 기본 피해를 준 뒤 OnSpecialDamageDealt를 부른다)
+    // 섬광 질주 · 하늘 가르기 · 영검 해방: 기본 필살기를 통째로 대신한다 (SpecialOverrideRoutine)
 
-    /// <summary>필살기 피해가 들어간 순간 (연출 중, 시간이 멈춘 상태)</summary>
+    public bool OverridesSpecial => _specialStyle == SpecialStyle.FlashDash || _specialStyle == SpecialStyle.SkySplit || _specialStyle == SpecialStyle.SpiritBlade;
+
+    public IEnumerator SpecialOverrideRoutine() => _specialStyle switch
+    {
+        SpecialStyle.FlashDash => FlashDashRoutine(),
+        SpecialStyle.SkySplit => SkySplitRoutine(),
+        _ => SpiritBladeStartRoutine(),
+    };
+
+    float SpecialMul => 1f + _player.SpecialDamageBonus;
+
+    /// <summary>기본 일섬 피해가 들어간 순간 (유리 깨기 연출 중)</summary>
     public void OnSpecialDamageDealt()
     {
-        switch (_specialStyle)
-        {
-            case SpecialStyle.MultiSlash:
-                StartCoroutine(MultiSlashRoutine());
-                break;
-
-            case SpecialStyle.MoonBlessing:
-                if (_moonBuffRoutine != null) StopCoroutine(_moonBuffRoutine);
-                _moonBuffRoutine = StartCoroutine(MoonBuffRoutine());
-                break;
-
-            case SpecialStyle.Reflect:
-                ReflectBullets();
-                break;
-        }
+        if (_specialStyle == SpecialStyle.MultiSlash)
+            StartCoroutine(MultiSlashRoutine());
     }
 
-    // 연속 일섬: 첫 번째 일섬 뒤에 나머지를 연달아 (시간이 멈춰 있어도 진행되게 Realtime)
+    // 연속 일섬: 첫 일섬 뒤에 추가 섬격 (연출이 화면을 덮고 있어도 진행되게 Realtime)
     IEnumerator MultiSlashRoutine()
     {
-        for (int i = 1; i < _multiSlashCount; i++)
+        for (int i = 0; i < _multiSlashCount; i++)
         {
             yield return new WaitForSecondsRealtime(_multiSlashInterval);
-            SoundManager.Instance.PlaySFXPitch("SFX/Player_SwordOneSlash", 1f + 0.08f * i); // 벨 때마다 조금씩 높게
-            if (Sword != null) Sword.DealSpecialHit(_multiSlashRate);
+            SoundManager.Instance.PlaySFXPitch("SFX/Player_SwordOneSlash", 1.1f + 0.08f * i); // 벨 때마다 조금씩 높게
+            if (Sword != null) Sword.DealSpecialHit(_multiSlashExtraRate);
             IngameManager.Instance.ShakeCamera(0.06f, 0.1f);
         }
     }
 
-    // 달의 가호: 일정 시간 공격력 증가 (다시 쓰면 시간만 새로)
-    IEnumerator MoonBuffRoutine()
+    // ── 필살기 공용 연출 ─────────────────────────────────────
+    readonly List<GameObject> _specialTemp = new(); // 연출용 임시 오브젝트 (노드 이동으로 끊기면 지운다)
+
+    GameObject Temp(GameObject go) { _specialTemp.Add(go); return go; }
+
+    void ClearSpecialTemp()
     {
-        if (!_isMoonBuffActive)
+        foreach (var go in _specialTemp) if (go != null) Destroy(go);
+        _specialTemp.Clear();
+    }
+
+    LineRenderer MakeLine(Transform parent, float width, Color color, int order)
+    {
+        var go = new GameObject("Line");
+        if (parent != null) go.transform.SetParent(parent, false);
+        var line = go.AddComponent<LineRenderer>();
+        if (EffectMaterial != null) line.sharedMaterial = EffectMaterial;
+        var body = _player.CharSprite;
+        if (body != null) line.sortingLayerID = body.sortingLayerID;
+        line.sortingOrder = order;
+        line.useWorldSpace = true;
+        line.positionCount = 2;
+        line.numCapVertices = 4;
+        line.widthMultiplier = width;
+        line.startColor = line.endColor = color;
+        return line;
+    }
+
+    // a→b 빛줄기가 번쩍였다가 가늘어지며 사라진다 (돌진 궤적, 큰 베기)
+    IEnumerator SlashLine(Vector2 a, Vector2 b, float width, float life, Color color)
+    {
+        var root = Temp(new GameObject("SlashLine"));
+        var glow = MakeLine(root.transform, width * 2.2f, color, 20);
+        var core = MakeLine(root.transform, width * 0.6f, Color.white, 21);
+        glow.SetPosition(0, a); glow.SetPosition(1, b);
+        core.SetPosition(0, a); core.SetPosition(1, b);
+        float t = 0f;
+        while (t < life && root != null)
         {
-            _player.AddAtkMultiplier(_moonAtkBonus);
-            _isMoonBuffActive = true;
+            t += Time.deltaTime;
+            float k = Mathf.Clamp01(t / life);
+            float w = Mathf.Clamp01(t / 0.04f) * (1f - k * k);
+            glow.widthMultiplier = width * 2.2f * w;
+            core.widthMultiplier = width * 0.6f * w;
+            glow.startColor = glow.endColor = new Color(color.r, color.g, color.b, 0.6f * (1f - k));
+            core.startColor = core.endColor = new Color(1f, 1f, 1f, 1f - k);
+            yield return null;
         }
-        FloatingTextManager.Instance.ShowItemEffect("달의 가호!", new Color(0.75f, 0.85f, 1f), transform.position);
-        SoundManager.Instance.PlaySFX("SFX/Gen_Buff");
-        if (_moonAura == null) _moonAura = SpawnAttached("MoonAura"); // 버프가 끝날 때까지 몸에 오라
-
-        yield return new WaitForSeconds(_moonBuffTime);
-
-        _moonBuffRoutine = null;
-        EndMoonBuff();
+        if (root != null) Destroy(root);
     }
 
-    // 달의 가호 버프를 즉시 끝낸다 (노드 이동처럼 코루틴이 한꺼번에 멈출 때 공격력이 남지 않게)
-    void EndMoonBuff()
+    // 지금 모습 그대로 잔상을 남기고 흐려지게
+    IEnumerator Afterimage(Vector2 pos, float life = 0.3f)
     {
-        if (_moonBuffRoutine != null) StopCoroutine(_moonBuffRoutine);
-        _moonBuffRoutine = null;
-        ClearAttached(ref _moonAura);
-        if (!_isMoonBuffActive) return;
-        _player.RemoveAtkMultiplier(_moonAtkBonus);
-        _isMoonBuffActive = false;
-    }
-
-    // 탄막 반사: 화면의 적 탄환을 검기로 바꿔 가장 가까운 적에게 날린다
-    void ReflectBullets()
-    {
-        VFXManager.Instance.GetActiveBullets(_bulletBuffer);
-        var enemies = FindObjectsByType<EnemyBase>(FindObjectsSortMode.None);
-        if (_bulletBuffer.Count > 0) SoundManager.Instance.PlaySFX("SFX/Gen_Reflect");
-
-        int sent = 0;
-        foreach (var bullet in _bulletBuffer)
+        var body = _player.CharSprite;
+        if (body == null) yield break;
+        var go = Temp(new GameObject("Afterimage"));
+        go.transform.position = new Vector3(pos.x, pos.y, 0f) + (body.transform.position - transform.position);
+        go.transform.localScale = body.transform.lossyScale;
+        var sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = body.sprite;
+        sr.flipX = body.flipX;
+        sr.sortingLayerID = body.sortingLayerID;
+        sr.sortingOrder = body.sortingOrder - 1;
+        Color c = new Color(0.7f, 0.9f, 1f, 0.6f);
+        float t = 0f;
+        while (t < life && go != null)
         {
-            Vector2 from = bullet.transform.position;
-            bullet.ReleaseSelf();
-            if (sent < _reflectMax)
-            {
-                var poof = VFXManager.Instance.Play("BlinkStartVFX", from); // 탄환이 펑 하고 검기로 바뀐다
-                if (poof != null) poof.transform.localScale = Vector3.one * 0.5f;
-            }
-            if (sent >= _reflectMax) continue;
+            t += Time.deltaTime;
+            sr.color = new Color(c.r, c.g, c.b, c.a * (1f - t / life));
+            yield return null;
+        }
+        if (go != null) Destroy(go);
+    }
 
-            EnemyBase target = null;
-            float best = float.MaxValue;
-            foreach (var e in enemies)
+    // 화면(카메라에 보이는 범위) 안의 살아 있는 적
+    static List<EnemyBase> EnemiesOnScreen()
+    {
+        var list = new List<EnemyBase>();
+        var cam = Camera.main;
+        foreach (var e in FindObjectsByType<EnemyBase>(FindObjectsSortMode.None))
+        {
+            if (e.IsDead || !e.gameObject.activeInHierarchy) continue;
+            if (cam != null)
             {
-                if (e == null || e.IsDead || !e.gameObject.activeInHierarchy) continue;
-                float d = ((Vector2)e.transform.position - from).sqrMagnitude;
+                Vector3 v = cam.WorldToViewportPoint(e.transform.position);
+                if (v.x < -0.05f || v.x > 1.05f || v.y < -0.05f || v.y > 1.05f) continue;
+            }
+            list.Add(e);
+        }
+        return list;
+    }
+
+    // 화면을 가로지르는 큰 X자 베기 + 화면 안의 모든 적에게 피해
+    void ScreenXSlash(float rate)
+    {
+        var cam = Camera.main;
+        Vector2 c = cam != null ? (Vector2)cam.transform.position : (Vector2)transform.position;
+        float h = cam != null ? cam.orthographicSize : 5f;
+        float w = cam != null ? h * cam.aspect : 9f;
+        Color color = new Color(0.75f, 0.9f, 1f);
+        StartCoroutine(SlashLine(c + new Vector2(-w, h), c + new Vector2(w, -h), 0.35f, 0.45f, color));
+        StartCoroutine(SlashLine(c + new Vector2(-w, -h), c + new Vector2(w, h), 0.35f, 0.45f, color));
+
+        foreach (var e in EnemiesOnScreen())
+        {
+            int damage = Mathf.Max(1, Mathf.RoundToInt(_player.DamageReturn() * rate * SpecialMul));
+            e.DamageTaken(damage);
+            IngameManager.Instance.Flash(e.CharSprite, 0.3f);
+            DamageTextManager.Instance.ShowSpecial(damage, e.transform.position);
+            VFXManager.Instance.Play("SlashBurstVFX", e.transform.position);
+            _player.NotifyAttackHit(e, AttackType.Special);
+        }
+        SoundManager.Instance.PlaySFX("SFX/Player_SwordOneSlash");
+        SoundManager.Instance.PlaySFX("SFX/HeavyHit", 0.7f);
+        DOTween.Complete(IngameManager.CamShakeId);
+        IngameManager.Instance.ShakeCamera(0.3f, 0.3f);
+    }
+
+    void HitEnemySpecial(EnemyBase enemy, Vector2 from, float rate)
+    {
+        if (enemy == null || enemy.IsDead) return;
+        HitEnemy(enemy, from, rate * SpecialMul);
+        _player.NotifyAttackHit(enemy, AttackType.Special);
+    }
+
+    // ── 필살기 강화: 섬광 질주 ───────────────────────────────
+    // 화면의 적들 사이를 잔상을 남기며 순간이동하듯 오가며 적마다 여러 번 베고, 제자리로 돌아와 큰 X자 베기로 마무리 (내내 무적)
+    IEnumerator FlashDashRoutine()
+    {
+        _player.IsAttacking = true;
+        _player.PushInvincible();
+        _player.SetControllable(false);
+        Vector2 home = transform.position;
+
+        // 자세: 하얗게 번쩍
+        SoundManager.Instance.PlaySFXPitch("SFX/Gen_ChargeStep", 1.2f, 0.8f);
+        _player.SetFlash(1f);
+        yield return new WaitForSeconds(_flashStanceTime);
+        _player.SetFlash(0f);
+
+        // 가까운 적부터 이어 가며 (최대 _flashMaxTargets명)
+        var remaining = EnemiesOnScreen();
+        Vector2 cur = home;
+        int visited = 0;
+        while (remaining.Count > 0 && visited < _flashMaxTargets)
+        {
+            EnemyBase target = remaining[0];
+            float best = float.MaxValue;
+            foreach (var e in remaining)
+            {
+                float d = ((Vector2)e.transform.position - cur).sqrMagnitude;
                 if (d < best) { best = d; target = e; }
             }
-            if (target == null) continue;
+            remaining.Remove(target);
+            if (target == null || target.IsDead) continue;
+            visited++;
 
-            Vector2 dir = (Vector2)target.transform.position - from;
-            var wave = VFXManager.Instance.Play("SwordWaveVFX", from, Quaternion.Euler(0f, 0f, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg));
-            if (wave != null && wave.TryGetComponent(out PlayerProjectile proj))
+            // 적 옆(들어온 쪽)으로 순간이동
+            Vector2 tp = target.transform.position;
+            Vector2 side = cur - tp;
+            side = side.sqrMagnitude > 0.0001f ? side.normalized : Vector2.left;
+            Vector2 dest = _player.ClampToMap(tp + side * 0.9f);
+            StartCoroutine(Afterimage(cur));
+            StartCoroutine(SlashLine(cur, dest, 0.12f, 0.2f, new Color(0.75f, 0.9f, 1f)));
+            _player.TeleportTo(dest);
+            SoundManager.Instance.PlaySFXPitch("SFX/Player_Dash", 1.4f, 0.6f);
+            cur = dest;
+
+            for (int k = 0; k < _flashSlashCount; k++)
             {
-                wave.transform.localScale = Vector3.one * 0.8f;
-                proj.Launch(_player, dir, 14f, dir.magnitude + 1f, 0.5f, _reflectWaveRate, null);
-                sent++;
+                yield return new WaitForSeconds(_flashSlashInterval);
+                if (target == null || target.IsDead) break;
+                HitEnemySpecial(target, cur, _flashSlashRate);
+                Vector2 ep = target.transform.position;
+                Vector2 off = Random.insideUnitCircle * 0.6f;
+                StartCoroutine(SlashLine(ep + off, ep - off, 0.08f, 0.15f, Color.white));
+                SoundManager.Instance.PlaySFXPitch("SFX/Player_Sword", 1.2f + 0.1f * k, 0.8f);
             }
+            yield return new WaitForSeconds(_flashSlashInterval);
         }
-        _bulletBuffer.Clear();
+
+        // 제자리로 돌아와 큰 X자 베기
+        StartCoroutine(Afterimage(cur));
+        StartCoroutine(SlashLine(cur, home, 0.12f, 0.2f, new Color(0.75f, 0.9f, 1f)));
+        _player.TeleportTo(home);
+        yield return new WaitForSeconds(0.12f);
+        ScreenXSlash(_flashFinishRate);
+
+        _player.StartInvincible(0.5f);
+        _player.PopInvincible();
+        if (!_player.IsGameOver) _player.SetControllable(true);
+        _player.EndAttack();
     }
 
-    // ── 필살기: 투지 충전 ──
-
-    /// <summary>적을 맞힐 때마다 호출 (투지 충전 게이지)</summary>
-    public void OnEnemyHit()
+    // ── 필살기 강화: 하늘 가르기 ─────────────────────────────
+    // 하늘로 뛰어올라 사라졌다가 커서 위치로 내려찍는다. 떨어진 자리에 충격파, 사방으로 갈라진 균열이 잠시 뒤 터진다
+    IEnumerator SkySplitRoutine()
     {
-        if (!UsesSpiritGauge || _spiritGauge >= _spiritRequiredHits) return;
-        _spiritGauge++;
-        _player.RefreshSkillUI(SKILL.SPECIAL);
+        _player.IsAttacking = true;
+        _player.PushInvincible();
+        _player.SetControllable(false);
+        var body = _player.CharSprite;
 
-        // 가득 찬 순간 "딩-딩!" + 반짝
-        if (_spiritGauge >= _spiritRequiredHits)
+        // 1) 뛰어오르기: 몸을 숨기고 잔상이 위로 솟는다
+        Vector2 start = transform.position;
+        VFXManager.Instance.Play("DashDustVFX", start);
+        SoundManager.Instance.PlaySFXPitch("SFX/Player_Dash", 0.8f);
+        if (body != null) body.enabled = false;
+        var rise = Temp(new GameObject("SkyRise"));
+        var riseSr = rise.AddComponent<SpriteRenderer>();
+        if (body != null)
         {
-            SoundManager.Instance.PlaySFX("SFX/Gen_GaugeReady");
-            VFXManager.Instance.PlayAttached("GaugeReadyVFX", transform);
+            riseSr.sprite = body.sprite; riseSr.flipX = body.flipX;
+            riseSr.sortingLayerID = body.sortingLayerID; riseSr.sortingOrder = body.sortingOrder;
+            rise.transform.localScale = body.transform.lossyScale;
+        }
+        Vector3 bodyOffset = body != null ? body.transform.position - transform.position : Vector3.zero;
+        float t = 0f;
+        while (t < _skyRiseTime)
+        {
+            t += Time.deltaTime;
+            float k = Mathf.Clamp01(t / _skyRiseTime);
+            rise.transform.position = (Vector3)start + bodyOffset + Vector3.up * (9f * k * k);
+            yield return null;
+        }
+        Destroy(rise);
+
+        // 2) 조준: 커서 위치에 떨어질 자리 표시 (커서를 따라간다)
+        var ringSprite = Resources.Load<Sprite>("UI/GrenadeRing");
+        var mark = Temp(new GameObject("SkyMark")).AddComponent<SpriteRenderer>();
+        mark.sprite = ringSprite;
+        if (EffectMaterial != null) mark.sharedMaterial = EffectMaterial;
+        if (body != null) mark.sortingLayerID = body.sortingLayerID;
+        mark.sortingOrder = 2;
+        mark.color = new Color(0.75f, 0.9f, 1f, 0.9f);
+        float radius = _skyImpactRadius * _player.RangeMultiplier;
+        float ringSize = ringSprite != null ? Mathf.Max(0.01f, ringSprite.bounds.size.x) : 1f;
+        mark.transform.localScale = Vector3.one * (radius * 2f / ringSize);
+        Vector2 target = _player.ClampToMap(Utils.GetMousePos());
+        t = 0f;
+        while (t < _skyAimTime)
+        {
+            t += Time.deltaTime;
+            target = _player.ClampToMap(Utils.GetMousePos());
+            mark.transform.position = target;
+            mark.transform.Rotate(0f, 0f, -120f * Time.deltaTime);
+            yield return null;
+        }
+
+        // 3) 내려찍기
+        SoundManager.Instance.PlaySFXPitch("SFX/Player_StrongSword", 0.8f);
+        var fall = Temp(new GameObject("SkyFall"));
+        var fallSr = fall.AddComponent<SpriteRenderer>();
+        if (body != null)
+        {
+            fallSr.sprite = body.sprite; fallSr.flipX = body.flipX;
+            fallSr.sortingLayerID = body.sortingLayerID; fallSr.sortingOrder = body.sortingOrder;
+            fall.transform.localScale = body.transform.lossyScale;
+        }
+        t = 0f;
+        while (t < _skyFallTime)
+        {
+            t += Time.deltaTime;
+            float k = Mathf.Clamp01(t / _skyFallTime);
+            fall.transform.position = (Vector3)target + bodyOffset + Vector3.up * (9f * (1f - k));
+            yield return null;
+        }
+        Destroy(fall);
+        Destroy(mark.gameObject);
+        _player.TeleportTo(target);
+        if (body != null) body.enabled = true;
+
+        // 4) 충격: 범위 피해 + 충격파 + 큰 흔들림
+        HitArea(target, radius, _skyImpactRate * SpecialMul, AttackType.Special);
+        VFXManager.Instance.Play("GroundHitVFX", target);
+        VFXManager.Instance.Play("ExplosionVFX", target);
+        var wave = VFXManager.Instance.Play("SpringShockwave", target);
+        if (wave != null) wave.transform.localScale = Vector3.one * (radius / 1.5f);
+        SoundManager.Instance.PlaySFX("SFX/HeavyHit");
+        SoundManager.Instance.PlaySFX("SFX/Gen_SwordPlant");
+        DOTween.Complete(IngameManager.CamShakeId);
+        IngameManager.Instance.ShakeCamera(0.35f, 0.35f);
+
+        // 5) 균열: 사방으로 갈라졌다가 잠시 뒤 균열을 따라 터진다
+        StartCoroutine(CracksRoutine(target));
+
+        _player.StartInvincible(0.5f);
+        _player.PopInvincible();
+        if (!_player.IsGameOver) _player.SetControllable(true);
+        _player.EndAttack();
+    }
+
+    IEnumerator CracksRoutine(Vector2 center)
+    {
+        var root = Temp(new GameObject("SkyCracks"));
+        var lines = new List<(LineRenderer line, Vector2 end)>();
+        float baseAngle = Random.Range(0f, 360f);
+        for (int i = 0; i < _skyCrackCount; i++)
+        {
+            float a = (baseAngle + 360f / _skyCrackCount * i + Random.Range(-15f, 15f)) * Mathf.Deg2Rad;
+            Vector2 end = center + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * _skyCrackLength * Random.Range(0.8f, 1.1f);
+            var line = MakeLine(root.transform, 0.12f, new Color(0.1f, 0.12f, 0.2f, 0.9f), 1);
+            line.SetPosition(0, center);
+            line.SetPosition(1, center);
+            lines.Add((line, end));
+        }
+
+        // 갈라지며 뻗어 나감
+        float t = 0f;
+        while (t < 0.12f && root != null)
+        {
+            t += Time.deltaTime;
+            float k = Mathf.Clamp01(t / 0.12f);
+            foreach (var (line, end) in lines) line.SetPosition(1, Vector2.Lerp(center, end, k));
+            yield return null;
+        }
+
+        // 빛이 새어 나오며 깜빡이다가
+        t = 0f;
+        while (t < _skyCrackDelay && root != null)
+        {
+            t += Time.deltaTime;
+            Color c = Color.Lerp(new Color(0.1f, 0.12f, 0.2f, 0.9f), new Color(0.75f, 0.9f, 1f, 1f), Mathf.PingPong(t * 10f, 1f));
+            foreach (var (line, _) in lines) line.startColor = line.endColor = c;
+            yield return null;
+        }
+        if (root == null) yield break;
+
+        // 균열을 따라 터짐: 균열 위의 적에게 추가 피해 (한 적은 한 번만)
+        var hit = new HashSet<EnemyBase>();
+        float width = _skyCrackWidth * _player.RangeMultiplier;
+        foreach (var (line, end) in lines)
+        {
+            Vector2 dir = end - center;
+            float len = dir.magnitude;
+            float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+            foreach (var col in Physics2D.OverlapBoxAll(center + dir * 0.5f, new Vector2(len, width), angle))
+            {
+                if (!col.TryGetComponent(out EnemyHitbox _)) continue;
+                var enemy = col.GetComponentInParent<EnemyBase>();
+                if (enemy == null || enemy.IsDead || !hit.Add(enemy)) continue;
+                HitEnemySpecial(enemy, center, _skyCrackRate);
+            }
+            StartCoroutine(SlashLine(center, end, 0.35f, 0.3f, new Color(0.75f, 0.9f, 1f)));
+        }
+        SoundManager.Instance.PlaySFX("SFX/AreaDamage", 0.8f);
+        IngameManager.Instance.ShakeCamera(0.15f, 0.15f);
+        Destroy(root);
+    }
+
+    // ── 필살기 강화: 영검 해방 ───────────────────────────────
+    // 일정 시간 검이 빛의 검으로: 기본기마다 검기가 날아가고, 특수기 쿨타임이 절반. 끝날 때 남은 힘으로 화면을 한 번 더 벤다
+    float _bladeUntil;
+    bool _bladeOn;
+    GameObject _bladeAura;
+    static readonly Color BladeTint = new Color(0.8f, 0.95f, 1f);
+
+    public bool SpiritBladeActive => _bladeOn && Time.time < _bladeUntil;
+
+    IEnumerator SpiritBladeStartRoutine()
+    {
+        _player.IsAttacking = true;
+        SoundManager.Instance.PlaySFX("SFX/Player_SpecialCharge");
+        float t = 0f;
+        bool white = false;
+        while (t < _bladeChargeTime)
+        {
+            t += 0.06f;
+            white = !white;
+            _player.SetFlash(white ? 1f : 0f);
+            yield return new WaitForSeconds(0.06f);
+        }
+        _player.SetFlash(0f);
+        _player.EndAttack();
+        if (_player.IsGameOver) yield break;
+
+        _bladeOn = true;
+        _bladeUntil = Time.time + _bladeDuration;
+        VFXManager.Instance.Play("PowerBurstVFX", transform.position);
+        SoundManager.Instance.PlaySFX("SFX/Gen_Buff");
+        SoundManager.Instance.PlaySFX("SFX/Player_StrongSword");
+        IngameManager.Instance.ShakeCamera(0.2f, 0.18f);
+        ClearAttached(ref _bladeAura);
+        _bladeAura = SpawnAttached("MoonAura");
+        if (_player.CharSprite != null) _player.CharSprite.color = BladeTint;
+    }
+
+    void Update()
+    {
+        if (_bladeOn && Time.time >= _bladeUntil) EndSpiritBlade(finish: true);
+    }
+
+    /// <summary>기본기를 쓸 때 (RabbitSwordSkills): 영검 해방 중이면 커서 쪽으로 검기</summary>
+    public void OnBasicStarted()
+    {
+        if (!SpiritBladeActive) return;
+        Vector2 from = _player.Attack != null ? (Vector2)_player.Attack.transform.position : (Vector2)transform.position;
+        Vector2 dir = Utils.GetMousePos() - from;
+        dir = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector2.right;
+        var wave = VFXManager.Instance.Play("SwordWaveVFX", from, Quaternion.Euler(0f, 0f, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg));
+        if (wave != null && wave.TryGetComponent(out PlayerProjectile proj))
+        {
+            wave.transform.localScale = Vector3.one * 1.2f;
+            proj.Launch(_player, dir, _bladeWaveSpeed, _bladeWaveRange, 0.7f, _bladeWaveRate, null);
         }
     }
 
-    /// <summary>게이지가 가득이면 비우고 true (필살기 사용)</summary>
-    public bool TryUseSpiritGauge()
+    /// <summary>특수기를 쓸 때 (RabbitSwordSkills): 영검 해방 중이면 쿨타임 일부를 돌려받는다</summary>
+    public void OnSuperStarted()
     {
-        if (_spiritGauge < _spiritRequiredHits) return false;
-        _spiritGauge = 0;
-        _player.RefreshSkillUI(SKILL.SPECIAL);
-        return true;
+        if (SpiritBladeActive) _player.RefundSuperCooldown(_bladeSuperRefund);
+    }
+
+    void EndSpiritBlade(bool finish)
+    {
+        if (!_bladeOn) return;
+        _bladeOn = false;
+        ClearAttached(ref _bladeAura);
+        if (_player.CharSprite != null && _player.CharSprite.color == BladeTint) _player.CharSprite.color = Color.white;
+        if (finish && !_player.IsGameOver) ScreenXSlash(_bladeFinishRate); // 남은 힘으로 마지막 한 번
     }
 }
