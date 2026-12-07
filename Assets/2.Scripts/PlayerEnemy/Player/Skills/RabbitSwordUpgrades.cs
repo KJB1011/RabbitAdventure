@@ -203,6 +203,55 @@ public class RabbitSwordUpgrades : MonoBehaviour
         return true;
     }
 
+    /// <summary>켰던 강화를 끈다 (숙련도에서 다른 강화로 바꿀 때). 검사 강화가 아니면 false</summary>
+    public bool Remove(SkillUpgradeType type)
+    {
+        switch (type)
+        {
+            case SkillUpgradeType.MainThrust:
+                _player.Attack.SetBasicStyle(BasicStyle.Normal);
+                _player.ModifyMainCooldown(_thrustAttackSpeedRate, 0f);
+                break;
+            case SkillUpgradeType.MainTripleSlash:
+                _player.Attack.SetBasicStyle(BasicStyle.Normal);
+                _player.ModifyMainCooldown(1f, -_tripleCooldownAdd);
+                break;
+            case SkillUpgradeType.MainCrescent:
+                _player.Attack.SetBasicStyle(BasicStyle.Normal);
+                _player.ModifyMainCooldown(1f, -_crescentCooldownAdd);
+                break;
+            case SkillUpgradeType.MainSwordWave:
+                _player.Attack.SetBasicStyle(BasicStyle.Normal);
+                break;
+
+            case SkillUpgradeType.DashGale: _hasGale = false; break;
+            case SkillUpgradeType.DashDoubleCharge: _player.ResetMaxDashCharges(1); break;
+            case SkillUpgradeType.DashEmpower: _hasDashEmpower = false; SetDashEmpowerReady(false); break;
+            case SkillUpgradeType.DashBlink: _hasBlink = false; break;
+            case SkillUpgradeType.DashShield: _hasShield = false; break;
+
+            case SkillUpgradeType.SuperCharge:
+            case SkillUpgradeType.SuperSpin:
+            case SkillUpgradeType.SuperParry:
+            case SkillUpgradeType.SuperSwordPlant:
+                _isParrying = false;
+                _superStyle = SuperStyle.Normal;
+                break;
+
+            case SkillUpgradeType.SpecialMultiSlash:
+            case SkillUpgradeType.SpecialFlashDash:
+            case SkillUpgradeType.SpecialSkySplit:
+            case SkillUpgradeType.SpecialSpiritBlade:
+                EndSpiritBlade(finish: false);
+                _specialStyle = SpecialStyle.Normal;
+                break;
+
+            default:
+                return false;
+        }
+        return true;
+    }
+
     // ══ 노드 이동·재시작 ═══════════════════════════════════════
 
     /// <summary>노드 이동 시작: 진행 중인 강화 코루틴을 멈추고 상태를 정리한다</summary>

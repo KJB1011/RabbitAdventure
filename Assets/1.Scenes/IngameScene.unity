@@ -1439,6 +1439,7 @@ MonoBehaviour:
   - {fileID: 8530889235992783434, guid: 86bce1219646a554ab1937cd6590d889, type: 3}
   - {fileID: -6578280660335621614, guid: 7ef5417a694a94447b11e8ffad06bc3f, type: 3}
   - {fileID: 5553918073550965805, guid: 7f39be8d9d73a8b4395d8250026b8ec3, type: 3}
+  _rerollIcon: {fileID: 21300000, guid: ea47ec6545fb4a2286d920b45c1e94e4, type: 3}
   _masteryPrice: 20
   _fixedSlots:
   - {fileID: 1644907312}
@@ -17502,8 +17503,9 @@ MonoBehaviour:
     - {fileID: 11400000, guid: 199207f997e44cb5bb8e3c401d261b35, type: 2}
     - {fileID: 11400000, guid: 574f15db145e4a5db84cad93b62f9312, type: 2}
     - {fileID: 11400000, guid: dd7287dc54ba4695adaa26a4c144eb96, type: 2}
-  _purchaseFillRatio: 1
+  _purchaseFillRatio: 0.2
   _choiceTitleFormat: "{0} \uAC15\uD654\uB97C \uD558\uB098 \uC120\uD0DD\uD558\uC138\uC694"
+  _rerollTitleFormat: "{0} \uAC15\uD654\uB97C \uBC14\uAFC0 \uC218 \uC788\uC5B4\uC694"
   _choiceCount: 3
 --- !u!4 &853379099
 Transform:

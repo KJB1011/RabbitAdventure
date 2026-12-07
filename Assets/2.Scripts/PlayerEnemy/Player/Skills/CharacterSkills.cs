@@ -103,6 +103,9 @@ public abstract class CharacterSkills : MonoBehaviour
     /// </summary>
     public virtual bool ApplyUpgrade(SkillUpgradeType type) => false;
 
+    /// <summary>켰던 강화를 끈다 (숙련도로 다른 강화로 바꿀 때). 처리했으면 true</summary>
+    public virtual bool RemoveUpgrade(SkillUpgradeType type) => false;
+
     // ── 상태 정리 ──
     /// <summary>노드 이동 시작 (진행 중인 스킬 정리)</summary>
     public virtual void OnNodeMove() { }

@@ -260,6 +260,7 @@ public class RabbitSwordSkills : CharacterSkills
 
     // ── 숙련도 강화 ──
     public override bool ApplyUpgrade(SkillUpgradeType type) => _upgrades != null && _upgrades.Apply(type);
+    public override bool RemoveUpgrade(SkillUpgradeType type) => _upgrades != null && _upgrades.Remove(type);
 
     // ── 상태 정리 ──
     public override void OnNodeMove()

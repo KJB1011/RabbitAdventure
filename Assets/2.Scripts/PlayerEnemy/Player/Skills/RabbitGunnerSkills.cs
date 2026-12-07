@@ -192,13 +192,18 @@ public class RabbitGunnerSkills : CharacterSkills
     float _quickDrawUntil;    // 이 시각까지 쏘는 첫 발이 퀵 드로우
     readonly Dictionary<EnemyBase, Coroutine> _burns = new();
 
-    int MagazineSize => _magazineSize * (_isDual ? _dualMagazineScale : 1);
+    int _baseMagazineSize;    // 확장 탄창을 해제할 때 되돌릴 값
+    float _baseReloadTime;
+
+    int MagazineSize =>_magazineSize * (_isDual ? _dualMagazineScale : 1);
 
     UIAmmoBar _ammoBar;
 
     protected override void Awake()
     {
         base.Awake();
+        _baseMagazineSize = _magazineSize;
+        _baseReloadTime = _reloadTime;
         _bullets = _magazineSize;
         if (_gun != null) _gunRestPos = _gun.transform.localPosition;
         if (_offhandGun != null)
@@ -249,6 +254,42 @@ public class RabbitGunnerSkills : CharacterSkills
             case SkillUpgradeType.GunBackstep: _hasBackstep = true; return true;
             case SkillUpgradeType.GunCasingBomb: _hasCasingBomb = true; return true;
             case SkillUpgradeType.GunQuickDraw: _hasQuickDraw = true; return true;
+        }
+        return false;
+    }
+
+    public override bool RemoveUpgrade(SkillUpgradeType type)
+    {
+        switch (type)
+        {
+            case SkillUpgradeType.GunExtendedMag:
+                _magazineSize = _baseMagazineSize;
+                _reloadTime = _baseReloadTime;
+                FinishReload();
+                return true;
+            case SkillUpgradeType.GunCritRefund:
+                _hasCritRefund = false;
+                Player.AddCritRate(-_refundCritBonus);
+                return true;
+            case SkillUpgradeType.GunHomingShot: _hasHomingShot = false; return true;
+            case SkillUpgradeType.GunChargeShot: _hasChargeShot = false; return true;
+
+            case SkillUpgradeType.GunOverdrive:
+            case SkillUpgradeType.GunDumpShot:
+            case SkillUpgradeType.GunTurret:
+            case SkillUpgradeType.GunGrenade:
+                _superStyle = SuperStyle.Rapid; return true;
+
+            case SkillUpgradeType.GunFinale:
+            case SkillUpgradeType.GunSniper:
+            case SkillUpgradeType.GunGatling:
+            case SkillUpgradeType.GunAirstrike:
+                _specialStyle = SpecialStyle.Dual; return true;
+
+            case SkillUpgradeType.GunIncendiary: _hasIncendiary = false; _incendiaryRounds = 0; return true;
+            case SkillUpgradeType.GunBackstep: _hasBackstep = false; return true;
+            case SkillUpgradeType.GunCasingBomb: _hasCasingBomb = false; return true;
+            case SkillUpgradeType.GunQuickDraw: _hasQuickDraw = false; _quickDrawUntil = 0f; return true;
         }
         return false;
     }

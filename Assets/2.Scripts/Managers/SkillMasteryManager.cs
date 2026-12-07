@@ -6,8 +6,8 @@ using static Defines;
 
 /// <summary>
 /// 스킬 숙련도를 관리한다.
-/// 전투 중에 스킬을 쓸 때마다 숙련도가 오르고, 상점에서 스킬마다 한 번씩 구매해서 채울 수도 있다.
-/// 가득 차면 강화 3개 중 하나를 고른다.
+/// 전투 중에 스킬을 쓸 때마다 숙련도가 오르고, 상점에서 몇 번이고 구매해서 채울 수도 있다.
+/// 가득 차면 강화 3개 중 하나를 고른다. 가득 찬 뒤로는 상점에서 구매할 때마다 지금 강화를 뺀 나머지로 바꿀 수 있다.
 ///   - 전투 중에 가득 참 → 전투가 끝나면 (IngameManager의 노드 전환 시작 시) 선택
 ///   - 상점에서 구매해서 가득 참 → 바로 선택
 /// 노드를 다시 시작하면 그 노드를 시작할 때의 숙련도로 되돌린다 (SaveNodeStart / RestoreNodeStart).
@@ -30,7 +30,6 @@ public class SkillMasteryManager : MonoBehaviour
 
         [NonSerialized] public int current;
         [NonSerialized] public int savedCurrent;      // 노드를 시작할 때의 숙련도 (노드 재시작 시 여기로 되돌린다)
-        [NonSerialized] public bool purchased;        // 상점 구매는 스킬마다 한 번만
         [NonSerialized] public SkillUpgradeSO chosen; // 고른 강화 (고르기 전이면 null)
 
         public bool IsFull => current >= required;
@@ -41,11 +40,12 @@ public class SkillMasteryManager : MonoBehaviour
     [SerializeField] Track[] _tracks;
 
     [Header("상점 구매")]
-    [Tooltip("상점에서 구매하면 숙련도를 필요량의 몇 %만큼 채울지 (1 = 한 번에 가득)")]
-    [SerializeField, Range(0f, 1f)] float _purchaseFillRatio = 1f;
+    [Tooltip("상점에서 한 번 구매하면 숙련도를 필요량의 몇 %만큼 채울지")]
+    [SerializeField, Range(0f, 1f)] float _purchaseFillRatio = 0.2f;
 
     [Header("선택 창")]
     [SerializeField] string _choiceTitleFormat = "{0} 강화를 하나 선택하세요";
+    [SerializeField] string _rerollTitleFormat = "{0} 강화를 바꿀 수 있어요";
     [Tooltip("강화 후보 중 몇 개를 보여줄지. 후보가 더 많으면 그중에서 무작위로 고른다")]
     [SerializeField] int _choiceCount = 3;
 
@@ -152,22 +152,45 @@ public class SkillMasteryManager : MonoBehaviour
 
     // ── 상점 ─────────────────────────────────────────────────
 
-    /// <summary>그 스킬을 아직 구매한 적이 없고, 숙련도가 덜 찼을 때만 살 수 있다</summary>
+    /// <summary>숙련도가 있는 스킬이면 몇 번이고 살 수 있다 (선택 창이 열려 있을 때만 막는다)</summary>
     public bool CanPurchase(SKILL skill)
     {
         var track = GetTrack(skill);
-        return track != null && !track.purchased && track.chosen == null && !track.IsFull;
+        if (track == null || _isResolving) return false;
+        return UIArtifactChoice.Instance == null || !UIArtifactChoice.Instance.IsOpen;
     }
 
-    /// <summary>구매해서 숙련도를 채우고, 가득 찼으면 바로 강화를 고르게 한다</summary>
+    /// <summary>한 번 구매로 채우는 숙련도 (%)</summary>
+    public int PurchaseFillPercent => Mathf.RoundToInt(_purchaseFillRatio * 100f);
+
+    /// <summary>강화를 이미 골랐으면 이번 구매는 교체, 아니면 숙련도 채우기</summary>
+    public bool IsReroll(SKILL skill) => GetTrack(skill)?.chosen != null;
+
+    /// <summary>
+    /// 구매. 덜 찼으면 숙련도를 채우고 가득 차면 바로 강화를 고르게 한다.
+    /// 이미 강화를 골랐으면 지금 강화를 뺀 나머지 중에서 다시 고르게 한다.
+    /// </summary>
     public void Purchase(SKILL skill)
     {
         if (!CanPurchase(skill)) return;
 
         var track = GetTrack(skill);
-        track.purchased = true;
+        if (track.chosen != null)
+        {
+            StartCoroutine(RerollRoutine(track));
+            return;
+        }
         AddPoints(skill, Mathf.CeilToInt(track.required * _purchaseFillRatio), ignoreBattleCheck: true);
         TryResolveNow();
+    }
+
+    IEnumerator RerollRoutine(Track track)
+    {
+        _isResolving = true;
+        bool closed = false;
+        if (OpenChoice(track, () => closed = true))
+            yield return new WaitUntil(() => closed);
+        _isResolving = false;
     }
 
     // ── 강화 선택 창 ─────────────────────────────────────────
@@ -206,10 +229,12 @@ public class SkillMasteryManager : MonoBehaviour
     bool OpenChoice(Track track, Action onClosed)
     {
         // 후보를 섞어서 앞에서부터 _choiceCount개만 보여준다 (4개 중 3개 → 판마다 선택지가 달라진다)
+        // 교체할 때는 지금 강화를 후보에서 뺀다
+        var current = track.chosen;
         var upgrades = new List<SkillUpgradeSO>();
         if (track.upgrades != null)
             foreach (var up in track.upgrades)
-                if (up != null) upgrades.Add(up);
+                if (up != null && up != current) upgrades.Add(up);
 
         for (int i = upgrades.Count - 1; i > 0; i--)
         {
@@ -223,6 +248,7 @@ public class SkillMasteryManager : MonoBehaviour
         foreach (var up in upgrades)
             options.Add(new UIArtifactChoice.Option(up.icon, up.upgradeName, up.description));
 
+        if (current != null && (options.Count == 0 || UIArtifactChoice.Instance == null)) return false;
         if (options.Count == 0 || UIArtifactChoice.Instance == null)
         {
             Debug.LogWarning($"[SkillMastery] {track.skill}의 강화가 연결되지 않았거나 선택 창이 없습니다.");
@@ -230,9 +256,10 @@ public class SkillMasteryManager : MonoBehaviour
             return false;
         }
 
-        string title = string.Format(_choiceTitleFormat, SkillName(track.skill));
+        string title = string.Format(current != null ? _rerollTitleFormat : _choiceTitleFormat, SkillName(track.skill));
         return UIArtifactChoice.Instance.TryOpenOptions(title, options, index =>
         {
+            if (track.chosen != null && _player != null) _player.RemoveSkillUpgrade(track.chosen.type);
             track.chosen = upgrades[index];
             if (_player != null) _player.ApplySkillUpgrade(upgrades[index].type);
             Debug.Log($"[SkillMastery] {track.skill} 강화: {upgrades[index].upgradeName}");

@@ -724,6 +724,12 @@ public class PlayerController : MonoBehaviour
         Debug.LogWarning($"[PlayerController] {name}의 캐릭터가 처리하지 않는 강화입니다: {type}");
     }
 
+    public void RemoveSkillUpgrade(SkillUpgradeType type)
+    {
+        if (_skills != null && _skills.RemoveUpgrade(type)) return;
+        Debug.LogWarning($"[PlayerController] {name}의 캐릭터가 해제하지 못하는 강화입니다: {type}");
+    }
+
     // ── 캐릭터 스킬·강화가 쓰는 함수들 ─────────────────────────
     // (CharacterSkills·강화 컴포넌트가 플레이어 상태를 바꿀 때는 private 변수를 직접 건드리지 않고 이 함수들을 거친다)
 
@@ -806,6 +812,8 @@ public class PlayerController : MonoBehaviour
         => _mainSkillCooldownDuration = _mainSkillCooldownDuration * multiply + add;
 
     /// <summary>특수기 쿨타임 길이를 정한다 (강화로 특수기 방식이 바뀔 때)</summary>
+    public float SuperCooldownDuration => _superSkillCooldownDuration;
+
     public void SetSuperCooldownDuration(float duration)
     {
         _superSkillCooldownDuration = Mathf.Max(0f, duration);
@@ -824,6 +832,15 @@ public class PlayerController : MonoBehaviour
         // 이미 가득 찼는데 쿨타임이 돌고 있었다면 멈추고, 덜 찼는데 멈춰 있었다면 충전 시작
         if (_dashCharges >= _maxDashCharges) _subSkillCooldown = 0f;
         else if (_subSkillCooldown <= 0f) _subSkillCooldown = _subSkillCooldownDuration;
+        RefreshSkillUI(SKILL.SUB);
+    }
+
+    /// <summary>회피기 최대 충전 수를 되돌린다 (강화 해제)</summary>
+    public void ResetMaxDashCharges(int max)
+    {
+        _maxDashCharges = Mathf.Max(1, max);
+        _dashCharges = Mathf.Min(_dashCharges, _maxDashCharges);
+        if (_dashCharges >= _maxDashCharges) _subSkillCooldown = 0f;
         RefreshSkillUI(SKILL.SUB);
     }
 

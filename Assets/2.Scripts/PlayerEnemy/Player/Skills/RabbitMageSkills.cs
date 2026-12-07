@@ -406,6 +406,7 @@ public class RabbitMageSkills : CharacterSkills
             case SkillUpgradeType.MageOrbSplit: _hasOrbSplit = true; return true;
             case SkillUpgradeType.MageOrbOrbit:
                 _hasOrbOrbit = true;
+                _superCooldownBeforeOrbit = Player.SuperCooldownDuration;
                 Player.SetSuperCooldownDuration(_orbitCooldown);
                 return true;
             case SkillUpgradeType.MageOrbDecay: _hasOrbDecay = true; return true;
@@ -414,6 +415,44 @@ public class RabbitMageSkills : CharacterSkills
             case SkillUpgradeType.MageChargeCannon: _hasCannon = true; return true;
             case SkillUpgradeType.MageJudgement: _hasJudge = true; return true;
             case SkillUpgradeType.MageStarRain: _hasStarRain = true; return true;
+        }
+        return false;
+    }
+
+    float _superCooldownBeforeOrbit; // 궤도 마력탄을 해제할 때 되돌릴 특수기 쿨타임
+
+    public override bool RemoveUpgrade(SkillUpgradeType type)
+    {
+        switch (type)
+        {
+            case SkillUpgradeType.MageManaDrain: _hasManaDrain = false; return true;
+            case SkillUpgradeType.MageEnergyBolt: _hasEnergyBolt = false; return true;
+            case SkillUpgradeType.MageCombo: _hasCombo = false; _comboStacks = 0; return true;
+            case SkillUpgradeType.MageSeeker: _hasSeeker = false; return true;
+
+            case SkillUpgradeType.MageArcaneHaste: _hasHaste = false; return true;
+            case SkillUpgradeType.MageTeleportMastery:
+                _hasTpMastery = false;
+                Player.ModifySubCooldown(_masteryCooldownCut);
+                return true;
+            case SkillUpgradeType.MageWisp:
+                _hasWisp = false;
+                Player.ModifySubCooldown(-_wispCooldownAdd);
+                return true;
+            case SkillUpgradeType.MageMoodSwing: _hasMood = false; return true;
+
+            case SkillUpgradeType.MageOrbExplode: _hasOrbExplode = false; return true;
+            case SkillUpgradeType.MageOrbSplit: _hasOrbSplit = false; return true;
+            case SkillUpgradeType.MageOrbOrbit:
+                _hasOrbOrbit = false;
+                Player.SetSuperCooldownDuration(_superCooldownBeforeOrbit);
+                return true;
+            case SkillUpgradeType.MageOrbDecay: _hasOrbDecay = false; return true;
+
+            case SkillUpgradeType.MageArchmage: _hasAwaken = false; return true;
+            case SkillUpgradeType.MageChargeCannon: _hasCannon = false; return true;
+            case SkillUpgradeType.MageJudgement: _hasJudge = false; return true;
+            case SkillUpgradeType.MageStarRain: _hasStarRain = false; return true;
         }
         return false;
     }
