@@ -247,7 +247,7 @@ public class HomingMissile : MonoBehaviour
             if (_owner != null)
             {
                 int damage = Mathf.Max(1, Mathf.RoundToInt(_owner.DamageReturn(out bool isCrit) * _damageRate));
-                enemy.DamageTaken(damage);
+                enemy.DamageTaken(damage, AttackType.Super);
                 IngameManager.Instance.Flash(enemy.CharSprite, 0.05f);
                 DamageTextManager.Instance.Show(damage, isCrit, enemy.transform.position);
                 _owner.NotifyAttackHit(enemy, AttackType.Super);

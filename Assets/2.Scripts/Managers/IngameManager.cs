@@ -15,7 +15,7 @@ using UnityEngine.SceneManagement;
 ///   - Player는 "이 화면의 주인" 플레이어 (UI·상점·아티팩트·숙련도가 붙는 쪽)
 ///   - 노드 이동·재시작·부활·게임오버 판정은 PlayerController.All(모든 플레이어)을 대상으로 한다
 ///   - 한 명이 쓰러져도 남은 플레이어가 있으면 계속 진행하고, 노드를 클리어하면 쓰러진 플레이어를 일으킨다
-///   - 모두 쓰러지면 게임오버 (혼자 할 때만 시간을 멈춘다)
+///   - 모두 쓰러지면 마지막으로 쓰러진 플레이어를 클로즈업 → 시간을 멈추고 결과창 (UIRunResult)
 /// </summary>
 public class IngameManager : MonoBehaviour
 {
@@ -28,15 +28,11 @@ public class IngameManager : MonoBehaviour
     [Header("노드 전환")]
     [SerializeField] ExitPortal _exitPortal;            // 클리어 후 오른쪽에 나타나는 출구 포털
     [SerializeField] BackgroundScroller _bgScroller;    // 이동하는 동안 배경을 빠르게 흘려보냄
-    [SerializeField] GameObject _resultUI;
-    [SerializeField] GameObject _gameoverUI;
     [SerializeField] GameObject _countdownUI;
     [SerializeField] TextMeshProUGUI _countdownText;
     [SerializeField] TextMeshProUGUI _maxDamageText;
     [SerializeField] TextMeshProUGUI _avgDPSText;
     [SerializeField] UISlidePanel _countdownPanel;
-    [SerializeField] UISlidePanel _resultPanel;
-    [SerializeField] UISlidePanel _gameoverPanel;
 
     [Header("HP Bar")]
     [SerializeField] UIHPBar _uiHpBar;
@@ -101,8 +97,20 @@ public class IngameManager : MonoBehaviour
     void Update()
     {
         if (_isBattle)
+        {
             _totalBattleTime += Time.deltaTime;
+            _runBattleTime += Time.deltaTime;
+        }
     }
+
+    // ── 런 기록 (결과창용) ──
+    // 노드를 재시작해도 되돌리지 않는다 (재도전까지 포함한 이번 런 전체의 기록)
+    readonly int[] _runDamageBySource = new int[UIRunResult.SourceCount];
+    int _runTotalDamage;
+    int _runMaxHit;
+    int _runDowns;
+    float _runBattleTime;
+    float _runStartTime = -1f; // 연습방을 지나 첫 노드를 시작한 실제 시각
 
     public UIHPBar GetHPBar() => _uiHpBar;
     public UIHPBar GetHPBar2() => _uiHpBar2;
@@ -121,9 +129,7 @@ public class IngameManager : MonoBehaviour
         foreach (var node in _nodes)
             node.gameObject.SetActive(false);
 
-        if (_resultUI != null) _resultUI.SetActive(false);
         if (_countdownUI != null) _countdownUI.SetActive(false);
-        if (_gameoverUI != null) _gameoverUI.SetActive(false);
 
         SoundManager.Instance?.CrossFadeBGM("BGM/BattleBGM", 1.5f);
 
@@ -504,6 +510,7 @@ public class IngameManager : MonoBehaviour
     {
         // 재시작하면 이 값들로 되돌린다 (같은 적을 다시 잡거나 일부러 죽으면서 골드·숙련도를 버는 것 방지)
         _goldAtNodeStart = Gold;
+        if (_runStartTime < 0f && !(_nodes[index] is PracticeNode)) _runStartTime = Time.realtimeSinceStartup;
         if (SkillMasteryManager.Instance != null) SkillMasteryManager.Instance.SaveNodeStart();
         _nodes[index].gameObject.SetActive(true);
         _nodes[index].StartNode(OnNodeComplete);
@@ -513,7 +520,7 @@ public class IngameManager : MonoBehaviour
     // 현재 노드 재시작
     public void RestartCurrentNode()
     {
-        _gameoverPanel?.Hide();
+        UIRunResult.Hide();
 
         var cam = Camera.main;
         if (cam != null)
@@ -574,6 +581,7 @@ public class IngameManager : MonoBehaviour
     /// </summary>
     public void OnPlayerDowned(PlayerController player)
     {
+        _runDowns++;
         if (PlayerController.AnyAlive)
         {
             if (FloatingTextManager.Instance != null && player != null)
@@ -606,9 +614,8 @@ public class IngameManager : MonoBehaviour
             yield return new WaitForSecondsRealtime(zoomDuration);
         }
 
-        // 혼자 할 때만 시간을 멈춘다 (멀티에서 한 사람의 화면이 다른 사람의 시간을 멈추면 안 되므로)
-        if (PlayerController.All.Count <= 1)
-            Time.timeScale = 0f;
+        // 모두 쓰러져서 게임이 끝났으므로 시간을 멈춘다 (멀티여도 멈춰서 손해 볼 사람이 없다)
+        Time.timeScale = 0f;
 
         ShowGameover();
     }
@@ -689,11 +696,17 @@ public class IngameManager : MonoBehaviour
 #endif
 
     // ── 전투 통계 ─────────────────────────────────────────────
-    public void AddDamage(int damage)
+    /// <param name="source">어느 스킬의 피해인지 (null = 기타: 아티팩트·디버프 등)</param>
+    public void AddDamage(int damage, Defines.AttackType? source = null)
     {
+        if (damage <= 0) return;
         _totalDamage += damage;
         if (_maxDamageInNode < damage)
             _maxDamageInNode = damage;
+
+        _runTotalDamage += damage;
+        _runDamageBySource[UIRunResult.SourceIndex(source)] += damage;
+        if (_runMaxHit < damage) _runMaxHit = damage;
     }
 
     // ── 적 타격 효과 ─────────────────────────────────────────────
@@ -805,14 +818,69 @@ public class IngameManager : MonoBehaviour
     }
 
     // ── 기타 ─────────────────────────────────────────────────
-    public void ShowResult()
+    public void ShowResult() => ShowRunResult(cleared: true);
+    public void ShowGameover() => ShowRunResult(cleared: false);
+
+    // 결과창 (게임오버·클리어 공용)
+    void ShowRunResult(bool cleared)
     {
-        _resultPanel.Show();
+        var mastery = SkillMasteryManager.Instance;
+        var column = _player != null ? _player.GetComponentInChildren<UIPlayerSkill>(true) : null;
+        var icons = new Sprite[4];
+        var upgrades = new SkillUpgradeSO[4];
+        for (int i = 0; i < 4; i++)
+        {
+            var skill = (Defines.SKILL)i;
+            icons[i] = CurrentCharacter != null ? CurrentCharacter.GetSkillIcon(i) : null;
+            if (icons[i] == null && column != null) icons[i] = column.GetIcon(skill);
+            upgrades[i] = mastery != null ? mastery.GetChosen(skill) : null;
+        }
+
+        var data = new UIRunResult.Data
+        {
+            cleared = cleared,
+            progress = ProgressText(cleared),
+            playTime = _runStartTime < 0f ? 0f : Time.realtimeSinceStartup - _runStartTime,
+            character = CurrentCharacter,
+            nickname = Nickname,
+            totalDamage = _runTotalDamage,
+            damageBySource = (int[])_runDamageBySource.Clone(),
+            skillIcons = icons,
+            maxHit = _runMaxHit,
+            avgDps = _runBattleTime > 0f ? _runTotalDamage / _runBattleTime : 0f,
+            downs = _runDowns,
+            upgrades = upgrades,
+            artifacts = ArtifactManager.Instance != null ? new List<ArtifactSO>(ArtifactManager.Instance.OwnedArtifacts) : null,
+        };
+        UIRunResult.Show(data, _goldText != null ? _goldText.font : null, OnClickRestart, OnClickTitle);
     }
-    public void ShowGameover()
+
+    // 예: "1스테이지 · 보스 (7/7)" (연습방은 세지 않는다)
+    string ProgressText(bool cleared)
     {
-        _gameoverPanel.Show();
+        if (_nodes == null || _nodes.Length == 0) return "1스테이지";
+        int total = 0, reached = 0;
+        for (int i = 0; i < _nodes.Length; i++)
+        {
+            if (_nodes[i] is PracticeNode) continue;
+            total++;
+            if (i <= _currentIndex) reached++;
+        }
+        if (cleared) return $"1스테이지 클리어 ({total}/{total})";
+        var node = _nodes[Mathf.Clamp(_currentIndex, 0, _nodes.Length - 1)];
+        return $"1스테이지 · {NodeName(node)} ({reached}/{total})";
     }
+
+    static string NodeName(NodeBase node) => node switch
+    {
+        PracticeNode => "연습방",
+        BossNode => "보스",
+        DuoCombatNode => "중간 보스",
+        CombatNode => "전투",
+        ChestNode => "상자",
+        ShopNode => "상점",
+        _ => node != null ? node.GetType().Name : "",
+    };
     public void SetHPBar(float value)
     {
         _uiHpBar?.SetBarValue(value);

@@ -301,8 +301,10 @@ public class RabbitSwordUpgrades : MonoBehaviour
     /// <param name="damageRate">기본 공격력의 몇 배인지</param>
     /// <param name="notifyType">아티팩트에 "적중" 알림을 보낼 공격 종류 (null이면 알리지 않음 → 연쇄 발동 방지)</param>
     /// <param name="extraRate">추가 배율 (설치형처럼 나중에 맞히는 공격이 쓴 순간의 강화 배율을 유지할 때)</param>
-    public int HitArea(Vector2 center, float radius, float damageRate, AttackType? notifyType, float extraRate = 1f)
+    /// <param name="source">어느 스킬의 피해로 기록할지 (null이면 notifyType)</param>
+    public int HitArea(Vector2 center, float radius, float damageRate, AttackType? notifyType, float extraRate = 1f, AttackType? source = null)
     {
+        source ??= notifyType;
         int count = 0;
         var hitEnemies = new HashSet<EnemyBase>();
         bool hitChest = false;
@@ -313,7 +315,7 @@ public class RabbitSwordUpgrades : MonoBehaviour
             {
                 var enemy = hit.GetComponentInParent<EnemyBase>();
                 if (enemy == null || enemy.IsDead || !hitEnemies.Add(enemy)) continue;
-                HitEnemy(enemy, center, damageRate * extraRate);
+                HitEnemy(enemy, center, damageRate * extraRate, source);
 
                 if (notifyType.HasValue) _player.NotifyAttackHit(enemy, notifyType.Value);
                 count++;
@@ -336,10 +338,10 @@ public class RabbitSwordUpgrades : MonoBehaviour
     }
 
     // 적 하나에게 피해 + 맞는 연출
-    void HitEnemy(EnemyBase enemy, Vector2 from, float rate)
+    void HitEnemy(EnemyBase enemy, Vector2 from, float rate, AttackType? source)
     {
         int damage = Mathf.Max(1, Mathf.RoundToInt(_player.DamageReturn(out bool isCrit) * rate));
-        enemy.DamageTaken(damage);
+        enemy.DamageTaken(damage, source);
         IngameManager.Instance.Flash(enemy.CharSprite, 0.05f);
         DamageTextManager.Instance.Show(damage, isCrit, enemy.transform.position);
 
@@ -385,7 +387,7 @@ public class RabbitSwordUpgrades : MonoBehaviour
             {
                 var enemy = hit.GetComponentInParent<EnemyBase>();
                 if (enemy == null || enemy.IsDead || !_galeHitEnemies.Add(enemy)) continue;
-                HitEnemy(enemy, pos, _galeDamageRate);
+                HitEnemy(enemy, pos, _galeDamageRate, AttackType.Dash);
                 hitAny = true;
                 continue;
             }
@@ -496,7 +498,7 @@ public class RabbitSwordUpgrades : MonoBehaviour
                                  EffectMaterial, _player.CharSprite != null ? _player.CharSprite.sortingLayerID : 0, style,
                                  (enemy, col, point, dir) =>
                                  {
-                                     HitEnemy(enemy, point, rate);
+                                     HitEnemy(enemy, point, rate, AttackType.Dash);
                                      _player.NotifyAttackHit(enemy, AttackType.Dash);
                                      PlayHitSound();
                                  });
@@ -901,7 +903,7 @@ public class RabbitSwordUpgrades : MonoBehaviour
         foreach (var e in EnemiesOnScreen())
         {
             int damage = Mathf.Max(1, Mathf.RoundToInt(_player.DamageReturn() * rate * SpecialMul));
-            e.DamageTaken(damage);
+            e.DamageTaken(damage, AttackType.Special);
             IngameManager.Instance.Flash(e.CharSprite, 0.3f);
             DamageTextManager.Instance.ShowSpecial(damage, e.transform.position);
             VFXManager.Instance.Play("SlashBurstVFX", e.transform.position);
@@ -916,7 +918,7 @@ public class RabbitSwordUpgrades : MonoBehaviour
     void HitEnemySpecial(EnemyBase enemy, Vector2 from, float rate)
     {
         if (enemy == null || enemy.IsDead) return;
-        HitEnemy(enemy, from, rate * SpecialMul);
+        HitEnemy(enemy, from, rate * SpecialMul, AttackType.Special);
         _player.NotifyAttackHit(enemy, AttackType.Special);
     }
 

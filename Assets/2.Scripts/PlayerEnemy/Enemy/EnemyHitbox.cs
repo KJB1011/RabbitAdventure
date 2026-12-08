@@ -31,10 +31,10 @@ public class EnemyHitbox : MonoBehaviour
         if (_body == null) _body = GetComponent<Collider2D>();
         Vector2 hitPoint = _body != null ? _body.ClosestPoint(player.transform.position) : (Vector2)transform.position;
         int damage = player.DamageReturn(hitPoint, out bool isCrit);
-        owner.DamageTaken(damage);
+        AttackType atkType = player.GetAttackType(other);
+        owner.DamageTaken(damage, atkType);
 
         // 아티팩트 발동 알림 — 맞은 적과 공격 종류를 함께 전달
-        AttackType atkType = player.GetAttackType(other);
         player.NotifyAttackHit(owner, atkType);
 
         DamageTextManager.Instance.Show(damage, isCrit, owner.transform.position);

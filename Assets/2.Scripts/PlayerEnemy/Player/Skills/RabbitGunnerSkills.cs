@@ -501,7 +501,7 @@ public class RabbitGunnerSkills : CharacterSkills
         _currentHitPrecise = false;
 
         int damage = Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn(shot.forceCrit || tipCrit, out bool isCrit) * shot.rate));
-        enemy.DamageTaken(damage);
+        enemy.DamageTaken(damage, shot.type);
         IngameManager.Instance.Flash(enemy.CharSprite, 0.05f);
         DamageTextManager.Instance.Show(damage, isCrit, enemy.transform.position);
         VFXManager.Instance.Play("HitSpark", point, Quaternion.LookRotation(dir, Vector3.back));
@@ -549,7 +549,7 @@ public class RabbitGunnerSkills : CharacterSkills
             if (!_burnUntil.TryGetValue(enemy, out float until) || Time.time > until + 0.01f) break; // 시간이 다 됨
 
             int damage = Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn() * tickRate));
-            enemy.DamageTaken(damage);
+            enemy.DamageTaken(damage, AttackType.Dash); // 소이탄은 회피기 강화
             DamageTextManager.Instance.Show(damage, false, enemy.transform.position);
 
             // 작은 불꽃이 화르륵
@@ -631,7 +631,7 @@ public class RabbitGunnerSkills : CharacterSkills
                 var enemy = col.GetComponentInParent<EnemyBase>();
                 if (enemy == null || enemy.IsDead || !hitEnemies.Add(enemy)) continue;
                 int damage = Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn(out bool isCrit) * _bombDamageRate));
-                enemy.DamageTaken(damage);
+                enemy.DamageTaken(damage, AttackType.Dash);
                 IngameManager.Instance.Flash(enemy.CharSprite, 0.08f);
                 DamageTextManager.Instance.Show(damage, isCrit, enemy.transform.position);
                 Player.NotifyAttackHit(enemy, AttackType.Dash);
@@ -1134,7 +1134,7 @@ public class RabbitGunnerSkills : CharacterSkills
                 var enemy = col.GetComponentInParent<EnemyBase>();
                 if (enemy == null || enemy.IsDead || !hitEnemies.Add(enemy)) continue;
                 int damage = Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn(out bool isCrit) * _grenadeDamageRate));
-                enemy.DamageTaken(damage);
+                enemy.DamageTaken(damage, AttackType.Super);
                 IngameManager.Instance.Flash(enemy.CharSprite, 0.1f);
                 DamageTextManager.Instance.Show(damage, isCrit, enemy.transform.position);
                 Player.NotifyAttackHit(enemy, AttackType.Super);
@@ -1439,7 +1439,7 @@ public class RabbitGunnerSkills : CharacterSkills
                 var enemy = col.GetComponentInParent<EnemyBase>();
                 if (enemy == null || enemy.IsDead || !hitEnemies.Add(enemy)) continue;
                 int damage = Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn(out bool isCrit) * _airstrikeDamageRate * SpecialMul));
-                enemy.DamageTaken(damage);
+                enemy.DamageTaken(damage, AttackType.Special);
                 IngameManager.Instance.Flash(enemy.CharSprite, 0.05f);
                 DamageTextManager.Instance.Show(damage, isCrit, enemy.transform.position);
                 Player.NotifyAttackHit(enemy, AttackType.Special);

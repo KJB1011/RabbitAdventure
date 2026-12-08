@@ -223,7 +223,7 @@ public class RabbitSwordSkills : CharacterSkills
         foreach (var enemy in FindObjectsByType<EnemyBase>(FindObjectsSortMode.None))
         {
             if (!enemy.gameObject.activeSelf || enemy.IsDead) continue;
-            enemy.DamageTaken(damage);
+            enemy.DamageTaken(damage, AttackType.Special);
             IngameManager.Instance.Flash(enemy.CharSprite, 0.5f);
             DamageTextManager.Instance.ShowSpecial(damage, enemy.transform.position);
             VFXManager.Instance.Play("SpecialHit", enemy.transform.position);

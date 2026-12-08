@@ -367,7 +367,7 @@ public class RabbitMageSkills : CharacterSkills
     void DamageEnemy(EnemyBase enemy, float rate, AttackType type, float flashTime)
     {
         int damage = Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn(out bool isCrit) * rate));
-        enemy.DamageTaken(damage);
+        enemy.DamageTaken(damage, type);
         IngameManager.Instance.Flash(enemy.CharSprite, flashTime);
         DamageTextManager.Instance.Show(damage, isCrit, enemy.transform.position);
         Player.NotifyAttackHit(enemy, type);
@@ -879,7 +879,7 @@ public class RabbitMageSkills : CharacterSkills
             if (to.magnitude <= step + 0.2f)
             {
                 // 명중: 추가 피해 (아티팩트 적중 알림·위습 발사는 하지 않는다 → 연쇄 방지)
-                target.DamageTaken(damage);
+                target.DamageTaken(damage, AttackType.Dash); // 위습은 회피기 강화
                 IngameManager.Instance.Flash(target.CharSprite, 0.04f);
                 DamageTextManager.Instance.ShowColored(damage, new Color(0.7f, 1f, 0.9f), 0.8f, target.transform.position);
                 StartCoroutine(RingBurst(target.transform.position, 0.35f, 0.15f));

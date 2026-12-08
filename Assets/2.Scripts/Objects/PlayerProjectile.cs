@@ -79,7 +79,7 @@ public class PlayerProjectile : MonoBehaviour
                 if (enemy == null || enemy.IsDead || !_hitEnemies.Add(enemy)) continue;
 
                 int damage = CalcDamage(out bool isCrit);
-                enemy.DamageTaken(damage);
+                enemy.DamageTaken(damage, _notifyType);
                 IngameManager.Instance.Flash(enemy.CharSprite, 0.05f);
                 DamageTextManager.Instance.Show(damage, isCrit, enemy.transform.position);
                 VFXManager.Instance.Play("HitSpark", enemy.transform.position, Quaternion.LookRotation(_dir, Vector3.back));

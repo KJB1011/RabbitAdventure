@@ -37,7 +37,7 @@ public class TrainingDummy : EnemyController
     }
 
     // 체력을 깎지 않고, 피해만 기록한다 (EnemyBase.DamageTaken 대신)
-    public override void DamageTaken(int damage)
+    public override void DamageTaken(int damage, Defines.AttackType? source = null)
     {
         if (damage <= 0) return;
 

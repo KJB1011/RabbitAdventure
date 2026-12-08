@@ -76,7 +76,8 @@ public abstract class EnemyBase : MonoBehaviour
     }
     EnemyDebuffs _debuffs;
 
-    public virtual void DamageTaken(int damage)
+    /// <param name="source">어느 스킬의 피해인지 (결과창 스킬별 피해량용). null이면 기타 (아티팩트·디버프 등)</param>
+    public virtual void DamageTaken(int damage, Defines.AttackType? source = null)
     {
         if (IsDead || damage <= 0) return;
 
@@ -98,7 +99,7 @@ public abstract class EnemyBase : MonoBehaviour
 
         // 전투 통계 — 실제로 깎인 HP만 집계
         if (IngameManager.Instance._isBattle)
-            IngameManager.Instance.AddDamage(before - _nowHp);
+            IngameManager.Instance.AddDamage(before - _nowHp, source);
 
         if (_hpBar != null) _hpBar.SetBarValue(hpRate);
         else IngameManager.Instance.SetHPBar(hpRate);

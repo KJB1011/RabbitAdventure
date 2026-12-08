@@ -48,7 +48,7 @@ public class PlayerSwordZone : MonoBehaviour
         float elapsed = 0f;
         while (elapsed < _duration && _owner != null)
         {
-            _owner.HitArea(transform.position, _radius, _damageRate, null, _extraRate);
+            _owner.HitArea(transform.position, _radius, _damageRate, null, _extraRate, Defines.AttackType.Super);
 
             // 피해가 들어갈 때마다 원이 한 번 번쩍
             if (_ring != null)
