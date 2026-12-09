@@ -10,10 +10,17 @@ public class CustomCursor : MonoBehaviour
 
     public float followSpeed = 25f;
 
+    // 결과창·설명창 같은 다른 Canvas보다 항상 앞에 그린다
+    const int TopSortingOrder = 1000;
+
     void Awake()
     {
         _rect = GetComponent<RectTransform>();
-        _parentCanvas = GetComponentInParent<Canvas>();
+        _parentCanvas = transform.parent != null ? transform.parent.GetComponentInParent<Canvas>() : null;
+
+        if (!TryGetComponent(out Canvas own)) own = gameObject.AddComponent<Canvas>();
+        own.overrideSorting = true;
+        own.sortingOrder = TopSortingOrder;
     }
 
     void Start()

@@ -40,6 +40,7 @@ public class ArtifactManager : MonoBehaviour
             return;
         }
         Instance = this;
+        EnemyDebuffs.BonusPerDebuff = 0f; // 전 판에서 남은 아티팩트 효과(사냥꾼의 눈) 초기화
     }
 
     public void SetPlayer(PlayerController player)

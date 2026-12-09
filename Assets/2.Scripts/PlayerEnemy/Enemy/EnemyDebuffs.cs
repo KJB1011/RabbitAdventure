@@ -41,12 +41,15 @@ public class EnemyDebuffs : MonoBehaviour
 
     void Awake() => _enemy = GetComponent<EnemyBase>();
 
-    /// <summary>받는 피해 배율 (젖음·마력 붕괴의 비율을 더한 값 + 1)</summary>
+    /// <summary>걸린 디버프 하나당 받는 피해 증가 (사냥꾼의 눈 아티팩트가 더하고 뺀다)</summary>
+    public static float BonusPerDebuff;
+
+    /// <summary>받는 피해 배율 (젖음·마력 붕괴의 비율 + 디버프 수 × BonusPerDebuff + 1)</summary>
     public float DamageTakenMultiplier
     {
         get
         {
-            float m = 1f;
+            float m = 1f + _entries.Count * BonusPerDebuff;
             foreach (var e in _entries)
                 if (e.kind == Kind.Wet || e.kind == Kind.Decay) m += e.value;
             return m;

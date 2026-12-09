@@ -1164,12 +1164,13 @@ public class RabbitGunnerSkills : CharacterSkills
                 _gatlingRoutine = StartCoroutine(GatlingRoutine());
                 yield break;
             case SpecialStyle.Airstrike:
-                StartCoroutine(AirstrikeRoutine(Player.ClampToMap(Utils.GetMousePos())));
+                if (_airstrikeRoutine != null) StopCoroutine(_airstrikeRoutine);
+                _airstrikeRoutine = StartCoroutine(AirstrikeRoutine(Player.ClampToMap(Utils.GetMousePos())));
                 yield break;
         }
 
         if (_dualRoutine != null) StopCoroutine(_dualRoutine);
-        // 버프는 이 컴포넌트에서 따로 돌린다 (노드 이동으로 PlayerController의 코루틴이 멈춰도 10초가 지나면 끝나게)
+        // 버프는 이 컴포넌트에서 따로 돌린다 (노드를 옮기면 CleanupSpecial에서 끝낸다)
         _dualRoutine = StartCoroutine(DualRoutine());
     }
 
@@ -1378,6 +1379,8 @@ public class RabbitGunnerSkills : CharacterSkills
         int layer = _gun != null ? _gun.sortingLayerID : 0;
         var ring = MakeAreaSprite("AirstrikeRing", Resources.Load<Sprite>("UI/GrenadeRing"), center, layer, 2, GrenadeAreaColor(0.9f), _airstrikeRadius);
         var fill = MakeAreaSprite("AirstrikeFill", _circleSprite, center, layer, 1, GrenadeAreaColor(0.1f), _airstrikeRadius);
+        if (ring != null) _specialTemp.Add(ring.gameObject);
+        if (fill != null) _specialTemp.Add(fill.gameObject);
 
         FloatingTextManager.Instance.ShowItemEffect("폭격 요청!", new Color(0.55f, 0.85f, 1f), transform.position);
         SoundManager.Instance.PlaySFXPitch("SFX/Gen_Buff", 0.8f);
@@ -1391,14 +1394,21 @@ public class RabbitGunnerSkills : CharacterSkills
             {
                 next += _airstrikeInterval;
                 Vector2 p = center + UnityEngine.Random.insideUnitCircle * (_airstrikeRadius - _airstrikeBlastRadius * 0.5f);
-                StartCoroutine(ShellRoutine(p, layer));
+                _shellRoutines.Add(StartCoroutine(ShellRoutine(p, layer)));
             }
             yield return null;
         }
         yield return new WaitForSeconds(0.4f); // 마지막 포탄이 떨어질 때까지
         if (ring != null) Destroy(ring.gameObject);
         if (fill != null) Destroy(fill.gameObject);
+        _shellRoutines.Clear();
+        _specialTemp.RemoveAll(go => go == null);
+        _airstrikeRoutine = null;
     }
+
+    Coroutine _airstrikeRoutine;
+    readonly List<Coroutine> _shellRoutines = new();
+    readonly List<GameObject> _specialTemp = new(); // 폭격 표시·포탄처럼 필살기가 잠깐 만든 오브젝트 (노드를 옮기면 지운다)
 
     // 포탄 하나: 떨어질 자리에 그림자 → 위에서 빠르게 떨어져서 펑
     IEnumerator ShellRoutine(Vector2 p, int layer)
@@ -1407,6 +1417,8 @@ public class RabbitGunnerSkills : CharacterSkills
         Vector3 shadowFull = shadow != null ? shadow.transform.localScale : Vector3.zero;
 
         var shell = new GameObject("Shell").AddComponent<SpriteRenderer>();
+        _specialTemp.Add(shell.gameObject);
+        if (shadow != null) _specialTemp.Add(shadow.gameObject);
         shell.sprite = _shellSprite;
         if (_gun != null) shell.sharedMaterial = _gun.sharedMaterial;
         shell.sortingLayerID = layer;
@@ -1486,7 +1498,7 @@ public class RabbitGunnerSkills : CharacterSkills
         {
             SoundManager.Instance.PlaySFX("SFX/Gen_BuffEnd"); // 힘이 빠지는 소리
             // 마무리 일제사격: 끝나는 순간 즉시 재장전하고 모두 쏜다
-            if (_specialStyle == SpecialStyle.Finale) StartCoroutine(FinaleRoutine());
+            if (_specialStyle == SpecialStyle.Finale) _finaleRoutine = StartCoroutine(FinaleRoutine());
         }
     }
 
@@ -1496,8 +1508,28 @@ public class RabbitGunnerSkills : CharacterSkills
         CancelCharge();
         CleanupSuper();
         CloseScope();
-        StopGatlingSpin(false);
+        CleanupSpecial(); // 필살기 효과는 다음 노드로 넘기지 않는다
         FinishReload(); // 다음 노드는 탄창을 가득 채운 채로 시작 (재장전 중이었어도 바로 끝냄)
+    }
+
+    Coroutine _finaleRoutine;
+
+    // 진행 중인 필살기(쌍권총·일제사격·개틀링·폭격)를 소리 없이 끝내고 남은 오브젝트를 지운다
+    void CleanupSpecial()
+    {
+        if (_dualRoutine != null) StopCoroutine(_dualRoutine);
+        EndDual(false);
+        if (_finaleRoutine != null) StopCoroutine(_finaleRoutine);
+        _finaleRoutine = null;
+        if (_gatlingRoutine != null) StopCoroutine(_gatlingRoutine);
+        _gatlingRoutine = null;
+        EndGatling(false);
+        if (_airstrikeRoutine != null) StopCoroutine(_airstrikeRoutine);
+        _airstrikeRoutine = null;
+        foreach (var c in _shellRoutines) if (c != null) StopCoroutine(c);
+        _shellRoutines.Clear();
+        foreach (var go in _specialTemp) if (go != null) Destroy(go);
+        _specialTemp.Clear();
     }
 
     // 노드 이동·재시작으로 특수기가 도중에 끊겼을 때 남는 것 정리 (빛, 감속, 포탑)
@@ -1515,11 +1547,7 @@ public class RabbitGunnerSkills : CharacterSkills
         CancelCharge();
         CleanupSuper();
         CloseScope();
-        if (_gatlingRoutine != null) StopCoroutine(_gatlingRoutine);
-        _gatlingRoutine = null;
-        EndGatling(false);
-        if (_dualRoutine != null) StopCoroutine(_dualRoutine);
-        EndDual(false);
+        CleanupSpecial();
         FinishReload();
     }
 
