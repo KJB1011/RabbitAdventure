@@ -16,15 +16,27 @@ public class BossNode : NodeBase
     [SerializeField] float _colorFadeTime = 1.5f;
 
     Color _originalColor;
+    bool _hasOriginalColor;
     EnemyController _boss;
     UIHPBar _hpBar;
-    void Awake()
-    {
-        if (_background != null)
-            _originalColor = _background.color;
-    }
     protected override void OnNodeStart()
     {
+        if (_bossPrefab == null)
+        {
+            // 아직 보스를 정하지 않은 자리 (2스테이지 등) → 건너뛴다
+            Debug.LogWarning($"[BossNode] {name}: 보스 프리팹이 비어 있어서 건너뜁니다.");
+            Complete();
+            return;
+        }
+
+        // 스테이지마다 뒷배경 색이 달라서, 처음 시작할 때의 색으로 되돌린다
+        // (재시작하면 원래 색으로 돌아가는 중일 수 있으므로 처음 한 번만 기억)
+        if (_background != null && !_hasOriginalColor)
+        {
+            _originalColor = _background.color;
+            _hasOriginalColor = true;
+        }
+
         if (_background != null)
             _background.DOColor(_bossBGColor, _colorFadeTime).SetEase(Ease.InOutSine);
 
@@ -63,7 +75,7 @@ public class BossNode : NodeBase
         if (_boss != null)
             _boss.OnDied -= HandleBossDied;
 
-        if (_background != null && _originalColor != default)
+        if (_background != null && _hasOriginalColor)
             _background.DOColor(_originalColor, _colorFadeTime).SetEase(Ease.InOutSine);
 
         _hpBar?.Hide();

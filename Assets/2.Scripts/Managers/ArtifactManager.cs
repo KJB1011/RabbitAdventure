@@ -26,6 +26,9 @@ public class ArtifactManager : MonoBehaviour
 
     public int MaxArtifacts => _maxArtifacts;
 
+    /// <summary>게임에 등장하는 모든 아티팩트 (순서 = 디버그 번호. 새 아티팩트는 끝에 추가해서 번호가 밀리지 않게)</summary>
+    public IReadOnlyList<ArtifactSO> AllArtifacts => _allArtifacts;
+
     /// <summary>칸이 가득 찼으면 더 얻을 수 없다</summary>
     public bool IsFull => _ownedOrder.Count >= _maxArtifacts;
 

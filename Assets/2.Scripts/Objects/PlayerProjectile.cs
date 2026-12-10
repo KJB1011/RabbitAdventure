@@ -20,6 +20,7 @@ public class PlayerProjectile : MonoBehaviour
     float _traveled;
     bool _isFlying;
     AttackType? _notifyType;
+    System.Action<EnemyBase, Vector2> _onHit; // 적을 맞혔을 때 추가 연출 (영검 해방 검기)
 
     readonly HashSet<EnemyBase> _hitEnemies = new();
     readonly HashSet<ChestObject> _hitChests = new();
@@ -28,9 +29,10 @@ public class PlayerProjectile : MonoBehaviour
     /// <param name="damageRate">기본 공격력의 몇 배인지 (0.7 = 70%)</param>
     /// <param name="notifyType">적중 알림을 보낼 공격 종류 (null이면 알리지 않음 — 탄막 반사처럼 한꺼번에 많이 날릴 때)</param>
     public void Launch(PlayerController owner, Vector2 dir, float speed, float range, float radius, float damageRate,
-                       AttackType? notifyType = AttackType.Basic)
+                       AttackType? notifyType = AttackType.Basic, System.Action<EnemyBase, Vector2> onHit = null)
     {
         _notifyType = notifyType;
+        _onHit = onHit;
         _owner = owner;
         _dir = dir.normalized;
         _speed = speed;
@@ -81,10 +83,12 @@ public class PlayerProjectile : MonoBehaviour
                 int damage = CalcDamage(out bool isCrit);
                 enemy.DamageTaken(damage, _notifyType);
                 IngameManager.Instance.Flash(enemy.CharSprite, 0.05f);
-                DamageTextManager.Instance.Show(damage, isCrit, enemy.transform.position);
+                if (_notifyType == AttackType.Special) DamageTextManager.Instance.ShowSpecial(damage, enemy.transform.position);
+                else DamageTextManager.Instance.Show(damage, isCrit, enemy.transform.position);
                 VFXManager.Instance.Play("HitSpark", enemy.transform.position, Quaternion.LookRotation(_dir, Vector3.back));
+                _onHit?.Invoke(enemy, _dir);
                 if (_notifyType.HasValue)
-                    _owner.NotifyAttackHit(enemy, _notifyType.Value); // 기본기 적중으로 치는 아티팩트도 발동
+                    _owner.NotifyAttackHit(enemy, _notifyType.Value); // 적중 종류에 맞는 아티팩트 발동
 
                 if (_lastHitSoundFrame != Time.frameCount)
                 {

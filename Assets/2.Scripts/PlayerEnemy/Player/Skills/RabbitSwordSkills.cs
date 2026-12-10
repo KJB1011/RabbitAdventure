@@ -29,6 +29,9 @@ public class RabbitSwordSkills : CharacterSkills
     RabbitSwordUpgrades _upgrades;
     SpecialSkillEffect _specialSkillEffect;
 
+    /// <summary>필살기 한 번의 피해 배율 (필살기 피해 증가 포함, 영검 해방 검기가 일부를 보너스로 가져간다)</summary>
+    public float SpecialRate => _specialDamageMultiplier * (1f + Player.SpecialDamageBonus);
+
     protected override void Awake()
     {
         base.Awake();
@@ -228,6 +231,7 @@ public class RabbitSwordSkills : CharacterSkills
             DamageTextManager.Instance.ShowSpecial(damage, enemy.transform.position);
             VFXManager.Instance.Play("SpecialHit", enemy.transform.position);
             VFXManager.Instance.Play("SlashBurstVFX", enemy.transform.position); // 보랏빛 베기 섬광
+            Player.NotifyAttackHit(enemy, AttackType.Special); // 필살기 적중 아티팩트 (젖은 리본 등)
             hitAny = true;
         }
 

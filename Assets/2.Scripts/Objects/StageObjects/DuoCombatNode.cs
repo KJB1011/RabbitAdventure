@@ -37,7 +37,8 @@ public class DuoCombatNode : NodeBase
 
         if (_vanguardPrefab == null || _artilleryPrefab == null)
         {
-            Debug.LogError("[DuoCombatNode] 적 프리팹이 비어 있습니다.");
+            Debug.LogWarning($"[DuoCombatNode] {name}: 적 프리팹이 비어 있어서 건너뜁니다.");
+            IngameManager.Instance._isBattle = false;
             Complete();
             return;
         }

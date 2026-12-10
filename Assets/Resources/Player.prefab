@@ -1504,6 +1504,7 @@ MonoBehaviour:
   _bladeChargeTime: 0.5
   _bladeDuration: 8
   _bladeWaveRate: 1
+  _bladeSpecialShare: 0.03
   _bladeWaveSpeed: 14
   _bladeWaveRange: 8
   _bladeSuperRefund: 0.5

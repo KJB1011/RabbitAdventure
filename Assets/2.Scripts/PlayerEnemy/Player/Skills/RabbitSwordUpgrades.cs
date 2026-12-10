@@ -110,6 +110,8 @@ public class RabbitSwordUpgrades : MonoBehaviour
     [SerializeField] float _bladeChargeTime = 0.5f;
     [SerializeField] float _bladeDuration = 8f;
     [SerializeField] float _bladeWaveRate = 1f;          // 기본기마다 나가는 검기
+    [Tooltip("검기에 보너스로 붙는 필살기 피해의 비율")]
+    [SerializeField] float _bladeSpecialShare = 0.03f;
     [SerializeField] float _bladeWaveSpeed = 14f;
     [SerializeField] float _bladeWaveRange = 8f;
     [SerializeField] float _bladeSuperRefund = 0.5f;     // 특수기 쿨타임 중 돌려받는 비율
@@ -1189,19 +1191,50 @@ public class RabbitSwordUpgrades : MonoBehaviour
         if (_bladeOn && Time.time >= _bladeUntil) EndSpiritBlade(finish: true);
     }
 
-    /// <summary>기본기를 쓸 때 (RabbitSwordSkills): 영검 해방 중이면 커서 쪽으로 검기</summary>
+    /// <summary>
+    /// 기본기를 쓸 때 (RabbitSwordSkills): 영검 해방 중이면 커서 쪽으로 검기.
+    /// 피해 = 기본기 피해 + 필살기 피해의 일부, 필살기 적중으로 알린다 (젖은 리본 등)
+    /// </summary>
     public void OnBasicStarted()
     {
         if (!SpiritBladeActive) return;
         Vector2 from = _player.Attack != null ? (Vector2)_player.Attack.transform.position : (Vector2)transform.position;
         Vector2 dir = Utils.GetMousePos() - from;
         dir = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector2.right;
-        var wave = VFXManager.Instance.Play("SwordWaveVFX", from, Quaternion.Euler(0f, 0f, Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg));
+        float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
+
+        float rate = _bladeWaveRate + (Sword != null ? Sword.SpecialRate * _bladeSpecialShare : 0f);
+        var wave = VFXManager.Instance.Play("SwordWaveVFX", from, Quaternion.Euler(0f, 0f, angle));
         if (wave != null && wave.TryGetComponent(out PlayerProjectile proj))
         {
-            wave.transform.localScale = Vector3.one * 1.2f;
-            proj.Launch(_player, dir, _bladeWaveSpeed, _bladeWaveRange, 0.7f, _bladeWaveRate, null);
+            wave.transform.localScale = Vector3.one * 1.7f;
+            proj.Launch(_player, dir, _bladeWaveSpeed, _bladeWaveRange, 1f, rate, AttackType.Special, BladeWaveHit);
         }
+
+        // 쏠 때: 빛 번쩍 + 묵직한 소리 + 살짝 흔들림
+        VFXManager.Instance.Play("FlashVFX", from + dir * 0.6f);
+        StartCoroutine(SlashLine(from, from + dir * 2.2f, 0.12f, 0.25f, BladeTint));
+        SoundManager.Instance.PlaySFXPitch("SFX/Player_StrongSword", Random.Range(1.15f, 1.3f), 0.55f);
+        IngameManager.Instance.ShakeCamera(0.05f, 0.06f);
+    }
+
+    int _bladeHitFrame = -1;
+
+    // 검기에 맞았을 때: 빛 폭발 + 적을 밀어내듯 번쩍, 한 프레임에 한 번만 흔들기
+    void BladeWaveHit(EnemyBase enemy, Vector2 dir)
+    {
+        Vector2 pos = enemy.transform.position;
+        VFXManager.Instance.Play("SlashBurstVFX", pos);
+        VFXManager.Instance.Play("SpecialHit", pos);
+        IngameManager.Instance.Flash(enemy.CharSprite, 0.15f);
+        float a = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg + Random.Range(-25f, 25f);
+        Vector2 cross = new Vector2(Mathf.Cos(a * Mathf.Deg2Rad), Mathf.Sin(a * Mathf.Deg2Rad)) * 1.1f;
+        StartCoroutine(SlashLine(pos - cross, pos + cross, 0.1f, 0.2f, BladeTint));
+
+        if (_bladeHitFrame == Time.frameCount) return;
+        _bladeHitFrame = Time.frameCount;
+        IngameManager.Instance.ShakeCamera(0.1f, 0.12f);
+        SoundManager.Instance.PlaySFXPitch("SFX/Player_SwordHit", 0.8f, 0.7f);
     }
 
     /// <summary>특수기를 쓸 때 (RabbitSwordSkills): 영검 해방 중이면 쿨타임 일부를 돌려받는다</summary>

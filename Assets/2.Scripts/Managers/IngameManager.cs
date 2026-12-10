@@ -7,9 +7,10 @@ using UnityEngine.SceneManagement;
 
 /// <summary>
 /// 인게임내에서 게임의 전체적인 진행을 담당합니다.
-/// 정해져있는 순서의 노드가 있고 그 노드의 순서에 맞게 게임이 진행됩니다.
-/// 지금 노드 구성 (= 1스테이지, 앞으로 4스테이지까지 늘릴 예정):
-///   연습방 → 전투 → 상자 → 전투 → 상자 → 중간보스(듀오) → 상점 → 보스
+/// 스테이지마다 정해진 순서의 노드가 있고, 스테이지를 차례로 이어서 진행합니다 (4스테이지까지 늘릴 예정).
+///   1스테이지: 연습방 → 전투 → 상자 → 전투 → 상자 → 중간보스(듀오) → 상점 → 보스
+///   2스테이지: 상점 → 전투 → 전투 → 상자 → 중간보스 → 상자 → 보스
+/// 내부에서는 모든 스테이지의 노드를 한 줄(_nodes)로 펼쳐서 쓰고, 스테이지가 바뀌는 노드 앞에서 타이틀을 띄운다.
 ///
 /// 여러 플레이어:
 ///   - Player는 "이 화면의 주인" 플레이어 (UI·상점·아티팩트·숙련도가 붙는 쪽)
@@ -21,7 +22,27 @@ public class IngameManager : MonoBehaviour
 {
     public static IngameManager Instance { get; private set; }
 
-    [SerializeField] NodeBase[] _nodes;
+    [System.Serializable]
+    public class StageData
+    {
+        public string name = "1스테이지";
+        [Tooltip("타이틀 아래 작은 글씨 (비워도 됨)")]
+        public string subtitle = "";
+        [Tooltip("이 스테이지의 뒷배경(_stageBackground) 색")]
+        public Color backgroundTint = Color.white;
+        public NodeBase[] nodes = new NodeBase[0];
+    }
+
+    [SerializeField] StageData[] _stages = new StageData[0];
+    [Tooltip("스테이지마다 색이 바뀌는 뒷배경 (보스 노드가 붉게 물들이는 것과 같은 배경)")]
+    [SerializeField] SpriteRenderer _stageBackground;
+    [SerializeField] float _stageTitleTime = 2.2f;
+
+    NodeBase[] _nodes;   // 모든 스테이지의 노드를 순서대로 펼친 것
+    int[] _nodeStage;    // _nodes[i]가 몇 번째 스테이지인지
+
+    public int CurrentStage => _nodeStage != null && _nodeStage.Length > 0 ? _nodeStage[Mathf.Clamp(_currentIndex, 0, _nodeStage.Length - 1)] : 0;
+
     [Tooltip("고를 수 있는 캐릭터 (첫 번째가 기본 캐릭터)")]
     [SerializeField] CharacterSO[] _characters = new CharacterSO[0];
 
@@ -92,6 +113,25 @@ public class IngameManager : MonoBehaviour
             return;
         }
         Instance = this;
+        BuildNodeList();
+    }
+
+    void BuildNodeList()
+    {
+        var nodes = new List<NodeBase>();
+        var stageOf = new List<int>();
+        for (int s = 0; s < _stages.Length; s++)
+        {
+            if (_stages[s] == null || _stages[s].nodes == null) continue;
+            foreach (var node in _stages[s].nodes)
+            {
+                if (node == null) continue;
+                nodes.Add(node);
+                stageOf.Add(s);
+            }
+        }
+        _nodes = nodes.ToArray();
+        _nodeStage = stageOf.ToArray();
     }
 
     void Update()
@@ -130,6 +170,7 @@ public class IngameManager : MonoBehaviour
             node.gameObject.SetActive(false);
 
         if (_countdownUI != null) _countdownUI.SetActive(false);
+        if (_stageBackground != null && _stages.Length > 0) _stageBackground.color = _stages[0].backgroundTint;
 
         SoundManager.Instance?.CrossFadeBGM("BGM/BattleBGM", 1.5f);
 
@@ -476,6 +517,11 @@ public class IngameManager : MonoBehaviour
 
         _nodes[_currentIndex].gameObject.SetActive(false);
         _currentIndex++;
+
+        // 다음 스테이지로 넘어가면 타이틀을 띄우고 뒷배경 색을 바꾼다
+        if (_currentIndex < _nodes.Length && _nodeStage[_currentIndex] != _nodeStage[_currentIndex - 1])
+            yield return StageIntroRoutine(_stages[_nodeStage[_currentIndex]]);
+
         _isTransitioning = false;
 
         _maxDamageInNode = 0;
@@ -488,7 +534,7 @@ public class IngameManager : MonoBehaviour
             ActivateNode(_currentIndex);
         else
         {
-            // 지금은 1스테이지가 마지막이라 결과창으로 끝낸다 (스테이지가 늘어나면 여기서 다음 스테이지로)
+            // 마지막 스테이지의 마지막 노드까지 끝냈다 → 결과창
             foreach (var p in PlayerController.All)
                 if (p != null) p.GameOver();
             ShowResult();
@@ -664,6 +710,25 @@ public class IngameManager : MonoBehaviour
 
         if (candidates.Count == 0) { Debug.LogWarning("[Debug] 얻을 수 있는 아티팩트가 없습니다 (전부 보유 중)"); return; }
         manager.Acquire(candidates[Random.Range(0, candidates.Count)]);
+    }
+
+    // 번호(1부터, ArtifactManager의 전체 아티팩트 목록 순서)로 아티팩트를 얻는다
+    public void DebugGiveArtifact(int number)
+    {
+        var manager = ArtifactManager.Instance;
+        if (manager == null) { Debug.LogWarning("[Debug] ArtifactManager가 없습니다"); return; }
+
+        var all = manager.AllArtifacts;
+        if (number < 1 || number > all.Count || all[number - 1] == null)
+        {
+            Debug.LogWarning($"[Debug] {number}번 아티팩트가 없습니다 (1 ~ {all.Count})");
+            return;
+        }
+
+        var artifact = all[number - 1];
+        if (manager.HasArtifact(artifact)) { Debug.LogWarning($"[Debug] 이미 가지고 있습니다: {artifact.artifactName}"); return; }
+        if (manager.IsFull) { Debug.LogWarning($"[Debug] 아티팩트가 가득 찼습니다 (최대 {manager.MaxArtifacts}개)"); return; }
+        manager.Acquire(artifact);
     }
 
     // 스킬 숙련도 올리기 (가득 차면 전투가 아닐 때 강화 선택 창이 열린다)
@@ -855,20 +920,88 @@ public class IngameManager : MonoBehaviour
         UIRunResult.Show(data, _goldText != null ? _goldText.font : null, OnClickRestart, OnClickTitle);
     }
 
-    // 예: "1스테이지 · 보스 (7/7)" (연습방은 세지 않는다)
+    // 예: "2스테이지 · 보스 (7/7)" (연습방은 세지 않는다, 지금 스테이지 안에서 센다)
     string ProgressText(bool cleared)
     {
         if (_nodes == null || _nodes.Length == 0) return "1스테이지";
+        int stage = CurrentStage;
+        string stageName = _stages[stage].name;
         int total = 0, reached = 0;
         for (int i = 0; i < _nodes.Length; i++)
         {
-            if (_nodes[i] is PracticeNode) continue;
+            if (_nodeStage[i] != stage || _nodes[i] is PracticeNode) continue;
             total++;
             if (i <= _currentIndex) reached++;
         }
-        if (cleared) return $"1스테이지 클리어 ({total}/{total})";
+        if (cleared) return $"{stageName} 클리어 ({total}/{total})";
         var node = _nodes[Mathf.Clamp(_currentIndex, 0, _nodes.Length - 1)];
-        return $"1스테이지 · {NodeName(node)} ({reached}/{total})";
+        return $"{stageName} · {NodeName(node)} ({reached}/{total})";
+    }
+
+    // ── 스테이지 타이틀 ───────────────────────────────────────
+    // 화면 가운데에 띠가 펼쳐지고 스테이지 이름이 떴다가 사라진다. 그동안 뒷배경 색이 바뀐다.
+    IEnumerator StageIntroRoutine(StageData stage)
+    {
+        if (_stageBackground != null)
+        {
+            _stageBackground.DOKill(); // 이전 보스 노드가 원래 색으로 되돌리던 것은 멈춘다
+            _stageBackground.DOColor(stage.backgroundTint, _stageTitleTime * 0.6f).SetEase(Ease.InOutSine);
+        }
+        SoundManager.Instance?.PlaySFX("SFX/Gen_Buff");
+
+        var root = new GameObject("StageTitle");
+        var canvas = root.AddComponent<Canvas>();
+        canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+        canvas.sortingOrder = 50;
+        var scaler = root.AddComponent<UnityEngine.UI.CanvasScaler>();
+        scaler.uiScaleMode = UnityEngine.UI.CanvasScaler.ScaleMode.ScaleWithScreenSize;
+        scaler.referenceResolution = new Vector2(1920f, 1080f);
+        scaler.matchWidthOrHeight = 0.5f;
+        var group = root.AddComponent<CanvasGroup>();
+        group.blocksRaycasts = false;
+
+        // 가로 띠
+        var band = new GameObject("Band", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+        band.transform.SetParent(root.transform, false);
+        var bandRt = (RectTransform)band.transform;
+        bandRt.anchorMin = new Vector2(0f, 0.5f);
+        bandRt.anchorMax = new Vector2(1f, 0.5f);
+        bandRt.sizeDelta = new Vector2(0f, 190f);
+        bandRt.anchoredPosition = new Vector2(0f, 120f);
+        band.GetComponent<UnityEngine.UI.Image>().color = new Color(0f, 0f, 0f, 0.55f);
+        bandRt.localScale = new Vector3(1f, 0f, 1f);
+
+        TextMeshProUGUI MakeText(string text, float size, float y)
+        {
+            var go = new GameObject("Text", typeof(RectTransform));
+            go.transform.SetParent(band.transform, false);
+            var rt = (RectTransform)go.transform;
+            rt.anchorMin = Vector2.zero;
+            rt.anchorMax = Vector2.one;
+            rt.sizeDelta = Vector2.zero;
+            rt.anchoredPosition = new Vector2(0f, y);
+            var tmp = go.AddComponent<TextMeshProUGUI>();
+            if (_goldText != null) tmp.font = _goldText.font;
+            tmp.text = text;
+            tmp.fontSize = size;
+            tmp.alignment = TextAlignmentOptions.Center;
+            tmp.color = Color.white;
+            return tmp;
+        }
+
+        bool hasSub = !string.IsNullOrEmpty(stage.subtitle);
+        var title = MakeText(stage.name, 84f, hasSub ? 22f : 0f);
+        title.characterSpacing = 8f;
+        if (hasSub) MakeText(stage.subtitle, 34f, -48f).color = new Color(1f, 1f, 1f, 0.8f);
+
+        float open = 0.35f, close = 0.45f;
+        float hold = Mathf.Max(0.3f, _stageTitleTime - open - close);
+        var seq = DOTween.Sequence();
+        seq.Append(bandRt.DOScaleY(1f, open).SetEase(Ease.OutBack));
+        seq.Join(title.transform.DOLocalMoveX(-60f, open + hold).From(true).SetEase(Ease.OutCubic)); // 띠가 펼쳐진 뒤에도 천천히 미끄러진다
+        seq.Append(group.DOFade(0f, close));
+        yield return seq.WaitForCompletion();
+        Destroy(root);
     }
 
     static string NodeName(NodeBase node) => node switch

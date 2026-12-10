@@ -28,7 +28,9 @@ public class CombatNode : NodeBase
         if (_chosenPrefab == null) _chosenPrefab = ChooseEnemy();
         if (_chosenPrefab == null)
         {
-            Debug.LogError("[CombatNode] 소환할 적 프리팹이 비어 있습니다.");
+            // 아직 적을 정하지 않은 자리 (2스테이지 등) → 전투 없이 건너뛴다
+            Debug.LogWarning($"[CombatNode] {name}: 소환할 적 프리팹이 비어 있어서 건너뜁니다.");
+            IngameManager.Instance._isBattle = false;
             Complete();
             return;
         }

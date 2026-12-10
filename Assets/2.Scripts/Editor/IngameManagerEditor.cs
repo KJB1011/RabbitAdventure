@@ -40,6 +40,7 @@ public class IngameManagerEditor : Editor
 
         if (GUILayout.Button("무작위 아티팩트 얻기"))
             manager.DebugGiveRandomArtifact(FindAllArtifacts());
+        ArtifactByNumber(manager);
 
         // 스킬 숙련도 (전투 중에 가득 차면 전투가 끝난 뒤 강화 선택 창이 열린다)
         EditorGUILayout.Space(4);
@@ -54,6 +55,41 @@ public class IngameManagerEditor : Editor
         MasteryButtons(manager, Defines.SKILL.SUB, MasteryAmount);
         MasteryButtons(manager, Defines.SKILL.SUPER, 2);
         MasteryButtons(manager, Defines.SKILL.SPECIAL, 1);
+    }
+
+    static int _artifactNumber = 1;
+    static bool _showArtifactList;
+
+    // [번호 입력] [n번 아티팩트 얻기] + 펼치면 번호·이름 목록 (줄마다 얻기 버튼)
+    static void ArtifactByNumber(IngameManager manager)
+    {
+        var artifacts = ArtifactManager.Instance;
+        if (artifacts == null) return;
+        var all = artifacts.AllArtifacts;
+
+        EditorGUILayout.BeginHorizontal();
+        _artifactNumber = Mathf.Clamp(EditorGUILayout.IntField("아티팩트 번호", _artifactNumber), 1, Mathf.Max(1, all.Count));
+        if (GUILayout.Button($"{_artifactNumber}번 얻기", GUILayout.Width(80)))
+            manager.DebugGiveArtifact(_artifactNumber);
+        EditorGUILayout.EndHorizontal();
+
+        _showArtifactList = EditorGUILayout.Foldout(_showArtifactList, $"아티팩트 목록 ({all.Count}개)", true);
+        if (!_showArtifactList) return;
+
+        EditorGUI.indentLevel++;
+        for (int i = 0; i < all.Count; i++)
+        {
+            var a = all[i];
+            if (a == null) continue;
+            bool owned = artifacts.HasArtifact(a);
+            EditorGUILayout.BeginHorizontal();
+            EditorGUILayout.LabelField($"{i + 1}. {a.artifactName}{(owned ? "  (보유)" : "")}");
+            using (new EditorGUI.DisabledScope(owned || artifacts.IsFull))
+                if (GUILayout.Button("얻기", GUILayout.Width(50)))
+                    manager.DebugGiveArtifact(i + 1);
+            EditorGUILayout.EndHorizontal();
+        }
+        EditorGUI.indentLevel--;
     }
 
     // 한 줄에 [○○ 숙련도 +n] [○○ 숙련도 가득]
