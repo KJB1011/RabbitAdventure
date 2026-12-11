@@ -63,6 +63,7 @@ public class DamageTextManager : MonoBehaviour
     public void Show(int damage, bool isCrit, Vector3 worldPos)
     {
         if (damage <= 0) return;
+        if (EnemyBase.IsDecoyAt(worldPos)) return; // 거울 슬라임 분신은 숫자 없이 깜빡이기만
         var dt = Get();
         dt.Play(damage, isCrit, worldPos, Release);
     }
@@ -73,6 +74,7 @@ public class DamageTextManager : MonoBehaviour
     public void ShowColored(int damage, Color color, float sizeScale, Vector3 worldPos, string prefix = "")
     {
         if (damage <= 0) return;
+        if (EnemyBase.IsDecoyAt(worldPos)) return; // 거울 슬라임 분신은 숫자 없이 깜빡이기만
         var dt = Get();
         dt.PlaySmall($"{prefix}{damage}", color, sizeScale, worldPos, Release);
     }
@@ -83,6 +85,7 @@ public class DamageTextManager : MonoBehaviour
     public void ShowSpecial(int damage, Vector3 worldPos)
     {
         if (damage <= 0) return;
+        if (EnemyBase.IsDecoyAt(worldPos)) return; // 거울 슬라임 분신은 숫자 없이 깜빡이기만
         var dt = Get();
         dt.Play($"{damage}!!", _specialColor, _specialFontSize, worldPos, Release);
     }

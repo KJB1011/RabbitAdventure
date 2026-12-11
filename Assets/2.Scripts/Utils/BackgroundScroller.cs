@@ -40,6 +40,21 @@ public class BackgroundScroller : MonoBehaviour
     /// <summary>배경을 빠르게 흐르게 한다 (time초에 걸쳐 가속).</summary>
     public void StartBoost(float time = 0.3f) => TweenBoost(1f, time, Ease.InQuad);
 
+    static readonly int TextureId = Shader.PropertyToID("_Texture2D");
+
+    /// <summary>레이어 그림을 바꾼다 (스테이지가 바뀔 때). 순서는 _layers와 같고, null인 칸은 그대로 둔다</summary>
+    public void SetLayerTextures(Texture2D[] textures)
+    {
+        if (textures == null) return;
+        for (int i = 0; i < _layers.Length && i < textures.Length; i++)
+        {
+            if (_layers[i] == null || textures[i] == null) continue;
+            _layers[i].GetPropertyBlock(_block);
+            _block.SetTexture(TextureId, textures[i]);
+            _layers[i].SetPropertyBlock(_block);
+        }
+    }
+
     /// <summary>원래 속도로 되돌린다 (time초에 걸쳐 감속).</summary>
     public void StopBoost(float time = 0.6f) => TweenBoost(0f, time, Ease.OutQuad);
 

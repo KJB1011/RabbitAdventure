@@ -14201,7 +14201,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CombatNode
   _enemyPrefab: {fileID: 0}
   _spawnPoint: {fileID: 1084895366}
-  _randomEnemyPrefabs: []
+  _randomEnemyPrefabs:
+  - {fileID: 4314698901449982998, guid: 2d01b3bbfec13144ca448badce018e6b, type: 3}
+  - {fileID: 8320283475880215382, guid: 7de39eb1d270b11498538734bbc97a71, type: 3}
   _avoidSameAs: {fileID: 850064154}
 --- !u!1 &571937567
 GameObject:
@@ -16319,6 +16321,8 @@ MonoBehaviour:
   - name: "1\uC2A4\uD14C\uC774\uC9C0"
     subtitle: 
     backgroundTint: {r: 1, g: 1, b: 1, a: 1}
+    backgroundSprite: {fileID: 0}
+    layerTextures: []
     nodes:
     - {fileID: 2103233998}
     - {fileID: 551983243}
@@ -16330,7 +16334,11 @@ MonoBehaviour:
     - {fileID: 356209111}
   - name: "2\uC2A4\uD14C\uC774\uC9C0"
     subtitle: 
-    backgroundTint: {r: 0.82, g: 0.78, b: 1, a: 1}
+    backgroundTint: {r: 1, g: 1, b: 1, a: 1}
+    backgroundSprite: {fileID: 21300000, guid: 06cee3caa0bf4c03b5a88ae2fd0e0fff, type: 3}
+    layerTextures:
+    - {fileID: 2800000, guid: 9a21d9dceba74e55a805176065dacb12, type: 3}
+    - {fileID: 2800000, guid: 7247fdd9a90343d8ad678e98a5132e55, type: 3}
     nodes:
     - {fileID: 597021651}
     - {fileID: 850064154}
@@ -16846,7 +16854,9 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::CombatNode
   _enemyPrefab: {fileID: 0}
   _spawnPoint: {fileID: 1682933001}
-  _randomEnemyPrefabs: []
+  _randomEnemyPrefabs:
+  - {fileID: 4314698901449982998, guid: 2d01b3bbfec13144ca448badce018e6b, type: 3}
+  - {fileID: 8320283475880215382, guid: 7de39eb1d270b11498538734bbc97a71, type: 3}
   _avoidSameAs: {fileID: 0}
 --- !u!4 &850064155
 Transform:
@@ -21818,6 +21828,69 @@ Transform:
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1319469740
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1319469742}
+  - component: {fileID: 1319469741}
+  m_Layer: 0
+  m_Name: StageSkipPortal
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1319469741
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1319469740}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 22a21968b47fb184dbb8db7845361d1e, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ExitPortal
+  _radius: 1.2
+  _holdTime: 1.5
+  _drainSpeed: 1
+  _ringSprite: {fileID: -6752388399461814384, guid: f7f15ec3c552dcf40be9536b23ec346d, type: 3}
+  _fillSprite: {fileID: 9210246357220764926, guid: 0b2a76f167e70d544aabafab8ad6c137, type: 3}
+  _ringColor: {r: 0.75, g: 0.6, b: 1, a: 0.7}
+  _ringActiveColor: {r: 0.9, g: 0.8, b: 1, a: 1}
+  _fillColor: {r: 0.75, g: 0.6, b: 1, a: 0.85}
+  _sortingOrder: 2
+  _enterSfx: 
+  _labelText: "\uBA38\uBB34\uB974\uBA74 2\uC2A4\uD14C\uC774\uC9C0\uB85C"
+  _labelFont: {fileID: 11400000, guid: 3fe7fc02b6eb9b142ac3311376397190, type: 2}
+  _labelFontSize: 3
+  _labelColor: {r: 1, g: 1, b: 1, a: 1}
+  _labelGap: 0.7
+  _barSize: {x: 1.8, y: 0.16}
+  _barGap: 0.35
+  _barBackColor: {r: 0, g: 0, b: 0, a: 0.55}
+  _barFillColor: {r: 0.8, g: 0.65, b: 1, a: 1}
+--- !u!4 &1319469742
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1319469740}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 7, y: -3.2, z: 0}
   m_LocalScale: {x: 1, y: 1, z: 1}
   m_ConstrainProportionsScale: 0
   m_Children: []
@@ -26830,6 +26903,9 @@ MonoBehaviour:
   _characterPortal: {fileID: 342255672}
   _characterSelect: {fileID: 1126613331}
   _startLabel: "\uBA38\uBB34\uB974\uBA74 \uAC8C\uC784 \uC2DC\uC791"
+  _stageSkipPortal: {fileID: 1319469741}
+  _skipToStage: 1
+  _skipLabel: "\uBA38\uBB34\uB974\uBA74 2\uC2A4\uD14C\uC774\uC9C0\uB85C"
   _openSelectOnFirstStart: 1
 --- !u!4 &2103233999
 Transform:
@@ -31967,3 +32043,4 @@ SceneRoots:
   - {fileID: 913658414}
   - {fileID: 478700708}
   - {fileID: 1028938754}
+  - {fileID: 1319469742}

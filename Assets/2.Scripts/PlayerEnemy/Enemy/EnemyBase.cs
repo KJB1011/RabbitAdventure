@@ -38,6 +38,30 @@ public abstract class EnemyBase : MonoBehaviour
 
     public bool IsDead { get; protected set; }
     public SpriteRenderer CharSprite { get => _enemySprite; }
+
+    /// <summary>코드로 만드는 적(수정 씨앗, 슬라임 분신 등)이 자기 그림을 지정할 때</summary>
+    protected void SetCharSprite(SpriteRenderer sr) => _enemySprite = sr;
+
+    // ── 가짜 (거울 슬라임 분신) ──
+    // 가짜는 맞아도 피해를 받지 않고 깜빡이기만 한다. 피해 숫자도 띄우지 않는다.
+    static readonly System.Collections.Generic.List<EnemyBase> _decoys = new();
+
+    /// <summary>true면 가짜 (적중 알림·피해 숫자 없음)</summary>
+    public virtual bool IsDecoy => false;
+
+    protected void RegisterDecoy(bool on)
+    {
+        if (on) { if (!_decoys.Contains(this)) _decoys.Add(this); }
+        else _decoys.Remove(this);
+    }
+
+    /// <summary>이 위치에 가짜 적이 있는지 (피해 숫자를 띄울지 판단, 숫자는 보통 적의 위치에 뜬다)</summary>
+    public static bool IsDecoyAt(Vector3 worldPos)
+    {
+        foreach (var d in _decoys)
+            if (d != null && ((Vector2)(d.transform.position - worldPos)).sqrMagnitude < 0.0025f) return true;
+        return false;
+    }
     /// <summary>적 그림의 애니메이터 (히트스톱 때 이 적의 동작만 잠깐 멈추는 데 사용, 없으면 null)</summary>
     public Animator Anim
     {

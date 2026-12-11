@@ -19,6 +19,14 @@ public class EnemyHitbox : MonoBehaviour
 
     Collider2D _body; // 이 히트박스의 콜라이더
 
+    /// <summary>코드로 만드는 적(수정 씨앗, 슬라임 분신)이 히트박스를 붙일 때</summary>
+    public void Setup(EnemyController owner, SpriteRenderer sprite)
+    {
+        this.owner = owner;
+        _spriteRenderer = sprite;
+        _spriteTF = sprite != null ? sprite.transform : transform;
+    }
+
     void OnTriggerEnter2D(Collider2D other)
     {
         if (!other.CompareTag("PlayerAttack")) return;
@@ -33,6 +41,9 @@ public class EnemyHitbox : MonoBehaviour
         int damage = player.DamageReturn(hitPoint, out bool isCrit);
         AttackType atkType = player.GetAttackType(other);
         owner.DamageTaken(damage, atkType);
+
+        // 가짜(거울 슬라임 분신): 깜빡이기만 (피해 숫자·아티팩트 알림·적중 연출 없음)
+        if (owner.IsDecoy) return;
 
         // 아티팩트 발동 알림 — 맞은 적과 공격 종류를 함께 전달
         player.NotifyAttackHit(owner, atkType);

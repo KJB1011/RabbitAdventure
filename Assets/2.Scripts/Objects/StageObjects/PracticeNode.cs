@@ -5,6 +5,7 @@ using UnityEngine;
 /// 연습방 (게임 시작 전 준비하는 곳, 노드 0).
 /// - 가운데 위·아래: 허수아비 2개 (때리면 각각 DPS 측정)
 /// - 오른쪽 포털: 모든 플레이어가 머무르면 게임 시작 (= 이 노드 완료)
+/// - 오른쪽 포털 아래 (테스트용): IngameManager 디버그 버튼을 누르면 나타나고, 모든 플레이어가 머무르면 2스테이지부터 시작
 /// - 왼쪽 포털: 이 화면의 플레이어가 머무르면 캐릭터 선택 창 (인게임에 처음 들어왔을 때는 플레이어가 등장하기 전에 바로 열린다)
 /// 전투가 아니므로 숙련도·골드는 쌓이지 않는다.
 /// </summary>
@@ -16,6 +17,12 @@ public class PracticeNode : NodeBase
     [SerializeField] ExitPortal _characterPortal;   // 왼쪽
     [SerializeField] UICharacterSelect _characterSelect;
     [SerializeField] string _startLabel = "머무르면 게임 시작";
+    [Header("스테이지 바로가기 (테스트용)")]
+    [Tooltip("모든 플레이어가 머무르면 지정한 스테이지의 첫 노드로 바로 간다 (비우면 없음)")]
+    [SerializeField] ExitPortal _stageSkipPortal;
+    [Tooltip("바로 갈 스테이지 (0 = 1스테이지, 1 = 2스테이지)")]
+    [SerializeField] int _skipToStage = 1;
+    [SerializeField] string _skipLabel = "머무르면 2스테이지로";
     [Tooltip("인게임에 처음 들어왔을 때 캐릭터 선택 창부터 띄울지")]
     [SerializeField] bool _openSelectOnFirstStart = true;
 
@@ -29,6 +36,7 @@ public class PracticeNode : NodeBase
     protected override void OnNodeStart()
     {
         _isRunning = true;
+        _skipOpened = false;
         foreach (var dummy in _dummies)
         {
             if (dummy == null) continue;
@@ -37,6 +45,32 @@ public class PracticeNode : NodeBase
         }
         OpenStartPortal();
         OpenCharacterPortal();
+    }
+
+    // ── 스테이지 바로가기 ─────────────────────────────────────
+    bool _skipOpened; // 디버그 버튼으로 연 뒤인지 (캐릭터를 바꾸면 다시 열어 준다)
+
+    /// <summary>스테이지 바로가기 포털을 연다 (IngameManager 디버그 버튼). 연습방이 진행 중일 때만 열린다</summary>
+    public bool DebugOpenSkipPortal()
+    {
+        if (!_isRunning || _stageSkipPortal == null) return false;
+        _skipOpened = true;
+        OpenSkipPortal();
+        return true;
+    }
+
+    void OpenSkipPortal()
+    {
+        if (_stageSkipPortal == null || PlayerTF == null) return;
+        _stageSkipPortal.SetLabel(_skipLabel);
+        _stageSkipPortal.OpenForAll(OnSkipEntered);
+    }
+
+    void OnSkipEntered()
+    {
+        IngameManager.Instance.SkipToStage(_skipToStage); // 이 노드가 끝나면 1스테이지 대신 그 스테이지로
+        if (_startPortal != null) _startPortal.Close();
+        OnStartEntered();
     }
 
     /// <summary>
@@ -66,6 +100,7 @@ public class PracticeNode : NodeBase
         _isRunning = false;
         _startPortal.SetLabel(null); // 이후 노드에서는 원래 문구("다음 구역으로")
         if (_characterPortal != null) _characterPortal.Close();
+        if (_stageSkipPortal != null) _stageSkipPortal.Close();
         foreach (var dummy in _dummies)
             if (dummy != null) dummy.gameObject.SetActive(false);
         Complete();
@@ -87,6 +122,7 @@ public class PracticeNode : NodeBase
         if (!_isRunning) return;
         // 캐릭터가 바뀌었으면 포털이 쫓던 플레이어도 바뀌었으므로 오른쪽 포털도 새 플레이어로 다시 연다
         OpenStartPortal();
+        if (_skipOpened) OpenSkipPortal();
         StartCoroutine(ReopenCharacterPortalWhenAway());
     }
 

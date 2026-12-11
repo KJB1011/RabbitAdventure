@@ -1,0 +1,154 @@
+﻿using System.Collections;
+using System.Collections.Generic;
+using DG.Tweening;
+using UnityEngine;
+
+/// <summary>
+/// 2스테이지 적들이 같이 쓰는 도우미: 플레이어 범위 피해, 원형 경고, 맞힐 수 있는 소환물(씨앗·분신) 만들기, 파편 연출.
+/// </summary>
+public static class EnemyFx
+{
+    static Material _lineMaterial;
+
+    // 빛나는 선용 머티리얼 (총알 궤적과 같은 것)
+    public static Material LineMaterial
+    {
+        get
+        {
+            if (_lineMaterial == null)
+            {
+                var tracer = Resources.Load<GameObject>("VFX/BulletTracerVFX");
+                var sr = tracer != null ? tracer.GetComponentInChildren<SpriteRenderer>(true) : null;
+                if (sr != null) _lineMaterial = sr.sharedMaterial;
+            }
+            return _lineMaterial;
+        }
+    }
+
+    /// <summary>원 안에 있는 플레이어에게 피해 (무적이면 알아서 무시된다). 맞은 플레이어가 있으면 true</summary>
+    public static bool HurtPlayers(Vector2 center, float radius)
+    {
+        bool any = false;
+        var hurt = new HashSet<PlayerController>();
+        foreach (var hit in Physics2D.OverlapCircleAll(center, radius))
+        {
+            if (!hit.CompareTag("PlayerHitbox")) continue;
+            var player = hit.GetComponentInParent<PlayerController>();
+            if (player == null || !hurt.Add(player)) continue;
+            if (player.DamageTaken())
+            {
+                VFXManager.Instance.Play("PlayerHit", player.transform.position);
+                any = true;
+            }
+        }
+        return any;
+    }
+
+    /// <summary>바닥에 그려지는 원형 경고선 (Destroy로 지운다)</summary>
+    public static LineRenderer Ring(Vector2 center, float radius, Color color, int sortingLayer, float width = 0.06f)
+    {
+        var go = new GameObject("EnemyRing");
+        go.transform.position = center;
+        var line = go.AddComponent<LineRenderer>();
+        if (LineMaterial != null) line.sharedMaterial = LineMaterial;
+        line.useWorldSpace = false;
+        line.loop = true;
+        line.sortingLayerID = sortingLayer;
+        line.sortingOrder = -1;
+        line.widthMultiplier = width;
+        line.startColor = line.endColor = color;
+        const int n = 40;
+        line.positionCount = n;
+        for (int i = 0; i < n; i++)
+        {
+            float a = i / (float)n * Mathf.PI * 2f;
+            line.SetPosition(i, new Vector3(Mathf.Cos(a), Mathf.Sin(a)) * radius);
+        }
+        return line;
+    }
+
+    /// <summary>원형 경고: 점점 진해지며 깜빡인다 (time초 뒤 스스로 사라짐)</summary>
+    public static GameObject WarnCircle(Vector2 center, float radius, Color color, int sortingLayer, float time)
+    {
+        var line = Ring(center, radius, new Color(color.r, color.g, color.b, 0.25f), sortingLayer);
+        var inner = Ring(center, radius * 0.15f, new Color(color.r, color.g, color.b, 0.25f), sortingLayer);
+        inner.transform.SetParent(line.transform, true);
+        var seq = DOTween.Sequence().SetTarget(line.gameObject);
+        seq.Append(inner.transform.DOScale(radius / (radius * 0.15f), time).SetEase(Ease.InQuad));
+        seq.Join(DOTween.To(() => 0.25f, a =>
+        {
+            if (line == null) return;
+            var c = new Color(color.r, color.g, color.b, a);
+            line.startColor = line.endColor = c;
+            inner.startColor = inner.endColor = c;
+        }, 0.9f, time));
+        seq.OnComplete(() => { if (line != null) Object.Destroy(line.gameObject); });
+        return line.gameObject;
+    }
+
+    /// <summary>
+    /// 플레이어가 때릴 수 있는 소환물(T)을 만든다: 그림 + 맞는 판정(EnemyHitbox) + 움직임 없는 물리.
+    /// T의 Awake 이후에 Init으로 그림을 넘겨받게 한다.
+    /// </summary>
+    public static T SpawnHittable<T>(string name, Sprite sprite, Material material, int sortingLayer, int sortingOrder,
+                                    Vector2 position, float hitRadius, float spriteScale = 1f) where T : EnemyController
+    {
+        var root = new GameObject(name);
+        root.tag = "Enemy";
+        root.transform.position = position;
+        var rb = root.AddComponent<Rigidbody2D>();
+        rb.bodyType = RigidbodyType2D.Kinematic;
+
+        var spriteGo = new GameObject("Sprite");
+        spriteGo.transform.SetParent(root.transform, false);
+        spriteGo.transform.localScale = Vector3.one * spriteScale;
+        var sr = spriteGo.AddComponent<SpriteRenderer>();
+        sr.sprite = sprite;
+        if (material != null) sr.sharedMaterial = material;
+        sr.sortingLayerID = sortingLayer;
+        sr.sortingOrder = sortingOrder;
+
+        var hitGo = new GameObject("HitCircle");
+        hitGo.transform.SetParent(root.transform, false);
+        var col = hitGo.AddComponent<CircleCollider2D>();
+        col.isTrigger = true;
+        col.radius = hitRadius;
+
+        var comp = root.AddComponent<T>();
+        var hitbox = hitGo.AddComponent<EnemyHitbox>();
+        hitbox.Setup(comp, sr);
+        return comp;
+    }
+
+    /// <summary>수정이 깨지는 파편: 작은 조각들이 튀었다가 사라진다</summary>
+    public static void Shatter(Vector2 center, Sprite shard, Material material, int sortingLayer, Color tint, int count = 7, float scale = 0.45f)
+    {
+        for (int i = 0; i < count; i++)
+        {
+            var go = new GameObject("Shard");
+            go.transform.position = center;
+            go.transform.localScale = Vector3.one * scale * Random.Range(0.6f, 1.1f);
+            go.transform.rotation = Quaternion.Euler(0f, 0f, Random.Range(0f, 360f));
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sprite = shard;
+            if (material != null) sr.sharedMaterial = material;
+            sr.sortingLayerID = sortingLayer;
+            sr.sortingOrder = 5;
+            sr.color = tint;
+            float a = (i / (float)count + Random.Range(-0.05f, 0.05f)) * Mathf.PI * 2f;
+            Vector2 to = center + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Random.Range(0.6f, 1.2f);
+            float t = Random.Range(0.35f, 0.5f);
+            go.transform.DOJump(to, Random.Range(0.3f, 0.7f), 1, t).SetEase(Ease.OutQuad);
+            go.transform.DORotate(new Vector3(0f, 0f, Random.Range(-540f, 540f)), t, RotateMode.FastBeyond360);
+            sr.DOFade(0f, t * 0.6f).SetDelay(t * 0.5f).OnComplete(() => Object.Destroy(go));
+        }
+    }
+
+    /// <summary>오브젝트 목록에서 사라진 것을 빼고 전부 지운다 (적이 죽거나 노드를 다시 시작할 때)</summary>
+    public static void DestroyAll(List<GameObject> list)
+    {
+        foreach (var go in list)
+            if (go != null) { DOTween.Kill(go); DOTween.Kill(go.transform); Object.Destroy(go); }
+        list.Clear();
+    }
+}

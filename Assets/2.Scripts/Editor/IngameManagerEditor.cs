@@ -38,6 +38,9 @@ public class IngameManagerEditor : Editor
         if (GUILayout.Button($"골드 +{GoldAmount}"))
             manager.DebugAddGold(GoldAmount);
 
+        if (GUILayout.Button("2스테이지 포털 열기 (연습방)"))
+            manager.DebugOpenStageSkipPortal();
+
         if (GUILayout.Button("무작위 아티팩트 얻기"))
             manager.DebugGiveRandomArtifact(FindAllArtifacts());
         ArtifactByNumber(manager);

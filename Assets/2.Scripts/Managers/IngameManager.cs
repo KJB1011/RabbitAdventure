@@ -30,6 +30,10 @@ public class IngameManager : MonoBehaviour
         public string subtitle = "";
         [Tooltip("이 스테이지의 뒷배경(_stageBackground) 색")]
         public Color backgroundTint = Color.white;
+        [Tooltip("뒷배경 그림 (비우면 그대로)")]
+        public Sprite backgroundSprite;
+        [Tooltip("흐르는 배경 레이어 그림 (BackgroundScroller의 레이어 순서, 비우면 그대로)")]
+        public Texture2D[] layerTextures = new Texture2D[0];
         public NodeBase[] nodes = new NodeBase[0];
     }
 
@@ -40,6 +44,15 @@ public class IngameManager : MonoBehaviour
 
     NodeBase[] _nodes;   // 모든 스테이지의 노드를 순서대로 펼친 것
     int[] _nodeStage;    // _nodes[i]가 몇 번째 스테이지인지
+
+    int _skipToStage = -1; // 0 이상이면 지금 노드가 끝난 뒤 그 스테이지의 첫 노드로 (연습방 바로가기 포털)
+
+    /// <summary>지금 노드가 끝나면 다음 노드 대신 stage번째 스테이지(0부터)의 첫 노드로 간다 (테스트용)</summary>
+    public void SkipToStage(int stage)
+    {
+        if (stage > 0 && stage < _stages.Length) _skipToStage = stage;
+        else Debug.LogWarning($"[IngameManager] {stage}번 스테이지로 건너뛸 수 없습니다 (스테이지 {_stages.Length}개)");
+    }
 
     public int CurrentStage => _nodeStage != null && _nodeStage.Length > 0 ? _nodeStage[Mathf.Clamp(_currentIndex, 0, _nodeStage.Length - 1)] : 0;
 
@@ -518,6 +531,14 @@ public class IngameManager : MonoBehaviour
         _nodes[_currentIndex].gameObject.SetActive(false);
         _currentIndex++;
 
+        // 연습방의 스테이지 바로가기 포털로 나왔으면 그 스테이지의 첫 노드로 건너뛴다
+        if (_skipToStage >= 0)
+        {
+            int first = System.Array.IndexOf(_nodeStage, _skipToStage);
+            if (first > _currentIndex) _currentIndex = first;
+            _skipToStage = -1;
+        }
+
         // 다음 스테이지로 넘어가면 타이틀을 띄우고 뒷배경 색을 바꾼다
         if (_currentIndex < _nodes.Length && _nodeStage[_currentIndex] != _nodeStage[_currentIndex - 1])
             yield return StageIntroRoutine(_stages[_nodeStage[_currentIndex]]);
@@ -713,6 +734,14 @@ public class IngameManager : MonoBehaviour
     }
 
     // 번호(1부터, ArtifactManager의 전체 아티팩트 목록 순서)로 아티팩트를 얻는다
+    // 연습방에서 2스테이지로 바로 가는 포털을 연다 (출구 포털 아래쪽)
+    public void DebugOpenStageSkipPortal()
+    {
+        var practice = _nodes != null && _currentIndex < _nodes.Length ? _nodes[_currentIndex] as PracticeNode : null;
+        if (practice == null || !practice.DebugOpenSkipPortal())
+            Debug.LogWarning("[Debug] 연습방에 있을 때만 2스테이지 포털을 열 수 있습니다");
+    }
+
     public void DebugGiveArtifact(int number)
     {
         var manager = ArtifactManager.Instance;
@@ -942,6 +971,31 @@ public class IngameManager : MonoBehaviour
     // 화면 가운데에 띠가 펼쳐지고 스테이지 이름이 떴다가 사라진다. 그동안 뒷배경 색이 바뀐다.
     IEnumerator StageIntroRoutine(StageData stage)
     {
+        // 배경 그림이 바뀌는 스테이지면 화면을 잠깐 어둡게 했다가 바꾼다 (새 장소로 들어가는 느낌)
+        bool swapsArt = stage.backgroundSprite != null || (stage.layerTextures != null && stage.layerTextures.Length > 0);
+        if (swapsArt)
+        {
+            var fadeRoot = new GameObject("StageFade");
+            var fadeCanvas = fadeRoot.AddComponent<Canvas>();
+            fadeCanvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            fadeCanvas.sortingOrder = 49;
+            var black = new GameObject("Black", typeof(RectTransform), typeof(UnityEngine.UI.Image));
+            black.transform.SetParent(fadeRoot.transform, false);
+            var blackRt = (RectTransform)black.transform;
+            blackRt.anchorMin = Vector2.zero;
+            blackRt.anchorMax = Vector2.one;
+            blackRt.sizeDelta = Vector2.zero;
+            var img = black.GetComponent<UnityEngine.UI.Image>();
+            img.raycastTarget = false;
+            img.color = new Color(0f, 0f, 0f, 0f);
+
+            yield return img.DOFade(1f, 0.35f).WaitForCompletion();
+            if (_stageBackground != null && stage.backgroundSprite != null) _stageBackground.sprite = stage.backgroundSprite;
+            if (_bgScroller != null) _bgScroller.SetLayerTextures(stage.layerTextures);
+            yield return new WaitForSeconds(0.15f);
+            img.DOFade(0f, 0.5f).OnComplete(() => Destroy(fadeRoot));
+        }
+
         if (_stageBackground != null)
         {
             _stageBackground.DOKill(); // 이전 보스 노드가 원래 색으로 되돌리던 것은 멈춘다
