@@ -11,6 +11,11 @@ using UnityEngine.Serialization;
 /// </summary>
 public class EnemyAttack : MonoBehaviour
 {
+    [Header("탄 모양")]
+    [Tooltip("Resources 안의 탄 프리팹 경로 (적마다 다른 탄을 쓸 때)")]
+    [SerializeField] string _bulletId = "VFX/TestBullet";
+    public string BulletId => _bulletId;
+
     [Header("방사형 탄막")]
     [FormerlySerializedAs("bulletCount")]
     [SerializeField] public int _defaultBulletCount = 16;
@@ -50,7 +55,7 @@ public class EnemyAttack : MonoBehaviour
     // ── 탄 한 발 (위치·속도 직접 지정) ──────────────────────────
     public void FireBullet(Vector2 position, Vector2 velocity)
     {
-        VFXManager.Instance.FireBullet("VFX/TestBullet", position, velocity);
+        VFXManager.Instance.FireBullet(_bulletId, position, velocity);
     }
 
     // ── 부채꼴 탄막 (궤적 전조 있음) ───────────────────────────
@@ -153,7 +158,7 @@ public class EnemyAttack : MonoBehaviour
             Vector2 dir = new Vector2(
                 Mathf.Cos(angle * Mathf.Deg2Rad),
                 Mathf.Sin(angle * Mathf.Deg2Rad));
-            VFXManager.Instance.FireBullet("VFX/TestBullet", transform.position,
+            VFXManager.Instance.FireBullet(_bulletId, transform.position,
                 dir * bulletSpeed);
         }
     }
@@ -207,7 +212,7 @@ public class EnemyAttack : MonoBehaviour
     {
         FacePlayer();
         Vector2 dir = (targetPosition - (Vector2)transform.position).normalized;
-        VFXManager.Instance.FireBullet("VFX/TestBullet", transform.position,
+        VFXManager.Instance.FireBullet(_bulletId, transform.position,
             dir * fastBulletSpeed);
     }
 

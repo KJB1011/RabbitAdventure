@@ -283,6 +283,7 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: 887c8b9072b6ae24baae0d5c2bc9cc0a, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::EnemyAttack
+  _bulletId: VFX/WaterBullet
   _defaultBulletCount: 16
   bulletSpeed: 4
   fastBulletSpeed: 12
@@ -364,3 +365,7 @@ MonoBehaviour:
   _hopHitRadius: 0.9
   _hopBullets: 10
   _hopBulletSpeed: 4.5
+  _waterBall: {fileID: 21300000, guid: 3bfc69f32ecb41008d0ea8ad991983ad, type: 3}
+  _waterDrop: {fileID: 21300000, guid: 32b809ec275947f1bdbcbdb8fc05fea6, type: 3}
+  _waterRipple: {fileID: 21300000, guid: 94243766cee94e04864dfb6792d3e5c4, type: 3}
+  _waterPuddle: {fileID: 21300000, guid: 27530ddf91d34804812440d1981e017b, type: 3}

@@ -4,7 +4,7 @@ using DG.Tweening;
 using UnityEngine;
 
 /// <summary>
-/// 2스테이지 적들이 같이 쓰는 도우미: 플레이어 범위 피해, 원형 경고, 맞힐 수 있는 소환물(씨앗·분신) 만들기, 파편 연출.
+/// 2스테이지 적들이 같이 쓰는 도우미: 플레이어 범위 피해, 원형 경고, 맞힐 수 있는 소환물(씨앗·분신) 만들기, 파편 연출, 물 연출.
 /// </summary>
 public static class EnemyFx
 {
@@ -144,11 +144,134 @@ public static class EnemyFx
         }
     }
 
+    // ── 레이저 선 ───────────────────────────────────────────────
+
+    /// <summary>빛나는 직선 하나 (SetPositions로 양 끝을 정한다, Destroy로 지운다)</summary>
+    public static LineRenderer Beam(string name, float width, Color color, int sortingLayer, int order = 6)
+    {
+        var go = new GameObject(name);
+        var line = go.AddComponent<LineRenderer>();
+        if (LineMaterial != null) line.sharedMaterial = LineMaterial;
+        line.useWorldSpace = true;
+        line.positionCount = 2;
+        line.widthMultiplier = width;
+        line.numCapVertices = 3;
+        line.startColor = line.endColor = color;
+        line.sortingLayerID = sortingLayer;
+        line.sortingOrder = order;
+        return line;
+    }
+
+    /// <summary>a에서 b까지 두께 width인 선 위의 플레이어에게 피해 (무적 시간이 있어 매 프레임 불러도 된다)</summary>
+    public static void HurtAlongLine(Vector2 a, Vector2 b, float width)
+    {
+        Vector2 d = b - a;
+        float dist = d.magnitude;
+        if (dist < 0.01f) return;
+        foreach (var hit in Physics2D.CircleCastAll(a, width * 0.5f, d / dist, dist))
+        {
+            if (!hit.collider.CompareTag("PlayerHitbox")) continue;
+            var player = hit.collider.GetComponentInParent<PlayerController>();
+            if (player != null && player.DamageTaken())
+                VFXManager.Instance.Play("PlayerHit", player.transform.position);
+        }
+    }
+
+    // ── 물 (거울 슬라임) ─────────────────────────────────────────
+
+    static SpriteRenderer MakeSprite(string name, Sprite sprite, Material material, int sortingLayer, int order, Vector2 pos)
+    {
+        var go = new GameObject(name);
+        go.transform.position = pos;
+        var sr = go.AddComponent<SpriteRenderer>();
+        sr.sprite = sprite;
+        if (material != null) sr.sharedMaterial = material;
+        sr.sortingLayerID = sortingLayer;
+        sr.sortingOrder = order;
+        return sr;
+    }
+
+    // 스프라이트를 반지름 radius인 원 크기로 맞추는 배율 (가로로 넓은 웅덩이 그림도 원 판정과 같게)
+    static Vector3 CircleScale(Sprite sprite, float radius)
+    {
+        if (sprite == null) return Vector3.one;
+        var size = sprite.bounds.size;
+        return new Vector3(radius * 2f / size.x, radius * 2f / size.y, 1f);
+    }
+
+    /// <summary>
+    /// 물웅덩이 경고: 바닥에 물이 고이듯 진해지고, 가운데에서 물이 차오른다 (time초 뒤 스스로 사라짐).
+    /// 판정 범위(원)와 같은 크기로 그린다.
+    /// </summary>
+    public static GameObject WarnPuddle(Vector2 center, float radius, Sprite puddle, Sprite ripple, Material material, int sortingLayer, float time)
+    {
+        var root = MakeSprite("WaterWarn", puddle, material, sortingLayer, -2, center);
+        root.transform.localScale = CircleScale(puddle, radius);
+        root.color = new Color(1f, 1f, 1f, 0.15f);
+
+        var fill = MakeSprite("Fill", puddle, material, sortingLayer, -1, center);
+        fill.transform.SetParent(root.transform, false);
+        fill.transform.localPosition = Vector3.zero;
+        fill.transform.localScale = Vector3.zero;
+        fill.color = new Color(1f, 1f, 1f, 0.35f);
+
+        if (ripple != null)
+        {
+            var rim = MakeSprite("Rim", ripple, material, sortingLayer, -1, center);
+            rim.transform.SetParent(root.transform, false);
+            rim.transform.localPosition = Vector3.zero;
+            rim.transform.localScale = new Vector3(puddle.bounds.size.x / ripple.bounds.size.x, puddle.bounds.size.y / ripple.bounds.size.y, 1f);
+            rim.color = new Color(1f, 1f, 1f, 0.55f);
+            rim.DOFade(0.95f, time).SetEase(Ease.InQuad);
+        }
+
+        var seq = DOTween.Sequence().SetTarget(root.gameObject);
+        seq.Append(fill.transform.DOScale(1f, time).SetEase(Ease.InQuad));
+        seq.Join(root.DOFade(0.4f, time));
+        seq.OnComplete(() => { if (root != null) Object.Destroy(root.gameObject); });
+        return root.gameObject;
+    }
+
+    /// <summary>물이 터지는 연출: 퍼지는 물결 + 튀어 오르는 물방울</summary>
+    public static void Splash(Vector2 center, float radius, Sprite drop, Sprite ripple, Material material, int sortingLayer, int drops = 8)
+    {
+        if (ripple != null)
+        {
+            for (int k = 0; k < 2; k++)
+            {
+                var ring = MakeSprite("Ripple", ripple, material, sortingLayer, 4, center);
+                Vector3 full = CircleScale(ripple, radius * (1.15f + 0.35f * k));
+                ring.transform.localScale = full * 0.3f;
+                float t = 0.35f + 0.15f * k;
+                ring.transform.DOScale(full, t).SetDelay(0.06f * k).SetEase(Ease.OutCubic);
+                ring.DOFade(0f, t).SetDelay(0.06f * k + t * 0.3f).OnComplete(() => Object.Destroy(ring.gameObject));
+            }
+        }
+        if (drop == null) return;
+        for (int i = 0; i < drops; i++)
+        {
+            var sr = MakeSprite("Drop", drop, material, sortingLayer, 5, center);
+            float s = Random.Range(1.3f, 2.1f);
+            sr.transform.localScale = Vector3.one * s;
+            float a = (i / (float)drops + Random.Range(-0.04f, 0.04f)) * Mathf.PI * 2f;
+            Vector2 to = center + new Vector2(Mathf.Cos(a), Mathf.Sin(a) * 0.6f) * radius * Random.Range(0.7f, 1.2f);
+            float t = Random.Range(0.4f, 0.55f);
+            sr.transform.DOJump(to, Random.Range(0.5f, 1.1f), 1, t).SetEase(Ease.Linear);
+            sr.transform.DOScale(s * 0.4f, t).SetEase(Ease.InQuad);
+            sr.DOFade(0f, t * 0.4f).SetDelay(t * 0.6f).OnComplete(() => Object.Destroy(sr.gameObject));
+        }
+    }
+
     /// <summary>오브젝트 목록에서 사라진 것을 빼고 전부 지운다 (적이 죽거나 노드를 다시 시작할 때)</summary>
     public static void DestroyAll(List<GameObject> list)
     {
         foreach (var go in list)
-            if (go != null) { DOTween.Kill(go); DOTween.Kill(go.transform); Object.Destroy(go); }
+            if (go != null)
+            {
+                DOTween.Kill(go); DOTween.Kill(go.transform);
+                go.SetActive(false); // Destroy는 프레임 끝에 일어나므로 먼저 꺼서 "아직 살아 있는 적"으로 세지 않게
+                Object.Destroy(go);
+            }
         list.Clear();
     }
 }

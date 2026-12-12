@@ -23242,14 +23242,14 @@ MonoBehaviour:
   m_GameObject: {fileID: 1465306475}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 17463c5bc5958544fa850ab105f7ab78, type: 3}
+  m_Script: {fileID: 11500000, guid: bccf97c5e73e7bc42ad0890ef566d59e, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::DuoCombatNode
-  _vanguardPrefab: {fileID: 0}
-  _artilleryPrefab: {fileID: 0}
-  _vanguardPosition: {x: 3.5, y: -1.5}
-  _artilleryPosition: {x: 6.5, y: 3}
-  _patternInterval: 0.7
+  m_EditorClassIdentifier: Assembly-CSharp::BossNode
+  _bossPrefab: {fileID: 7302269988202185816, guid: 93804873a92f3314887b8af9cb36b609, type: 3}
+  _spawnPosition: {x: 0, y: 0, z: 0}
+  _background: {fileID: 1577841937}
+  _bossBGColor: {r: 0.85, g: 0.72, b: 1, a: 1}
+  _colorFadeTime: 3
 --- !u!1 &1496554285
 GameObject:
   m_ObjectHideFlags: 0

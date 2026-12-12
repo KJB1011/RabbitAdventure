@@ -7,7 +7,7 @@ using UnityEngine;
 /// 2스테이지 일반 적: 거울 슬라임.
 /// 거울 분열 (분신 2마리와 섞여 함께 쏜다, 진짜만 피해를 받고 가짜는 깜빡이기만) → 점액 방울 (떨어진 곳 범위 피해 + 탄)
 /// → 통통 뛰기 (착지마다 둥근 탄)
-/// 해당 행동을 반복한다.
+/// 해당 행동을 반복한다. 공격은 모두 물 (물방울 탄, 물웅덩이 경고, 물 튀김)로 보여 수정 적들과 구분된다.
 /// </summary>
 public class EnemyMirrorSlime : EnemyController
 {
@@ -40,7 +40,11 @@ public class EnemyMirrorSlime : EnemyController
     [SerializeField] int _hopBullets = 10;
     [SerializeField] float _hopBulletSpeed = 4.5f;
 
-    static readonly Color SlimeColor = new Color(0.45f, 0.95f, 0.85f);
+    [Header("물 연출")]
+    [SerializeField] Sprite _waterBall;    // 점액 방울로 던지는 물덩이
+    [SerializeField] Sprite _waterDrop;    // 튀는 물방울
+    [SerializeField] Sprite _waterRipple;  // 퍼지는 물결
+    [SerializeField] Sprite _waterPuddle;  // 경고 물웅덩이
 
     readonly List<MirrorSlimeDecoy> _decoys = new();
     readonly List<GameObject> _spawned = new();
@@ -48,6 +52,10 @@ public class EnemyMirrorSlime : EnemyController
     int _patternIndex;
 
     int Layer => CharSprite != null ? CharSprite.sortingLayerID : 0;
+    Material Mat => CharSprite != null ? CharSprite.sharedMaterial : null;
+
+    GameObject WarnWater(Vector2 center, float radius, float time) => EnemyFx.WarnPuddle(center, radius, _waterPuddle, _waterRipple, Mat, Layer, time);
+    void SplashAt(Vector2 center, float radius, int drops = 8) => EnemyFx.Splash(center, radius, _waterDrop, _waterRipple, Mat, Layer, drops);
 
     protected override void Awake()
     {
@@ -114,6 +122,8 @@ public class EnemyMirrorSlime : EnemyController
         foreach (var d in _decoys) sprites.Add(d.CharSprite);
         foreach (var d in _decoys) all.Add(d.transform);
         foreach (var s in sprites) s.transform.DOScale(new Vector3(_spriteBaseScale.x * 1.4f, 0f, 1f), _splitVanishTime).SetEase(Ease.InBack);
+        foreach (var t in all) SplashAt(t.position, 0.9f, 6);
+        SoundManager.Instance.PlaySFXPitch("SFX/AreaDamage", 1.8f, 0.35f);
         yield return new WaitForSeconds(_splitVanishTime + 0.15f);
 
         var spots = new List<Vector2>();
@@ -131,7 +141,7 @@ public class EnemyMirrorSlime : EnemyController
             all[i].position = spots[i];
             var sr = sprites[i];
             sr.transform.DOScale(_spriteBaseScale, _splitVanishTime).SetEase(Ease.OutBack);
-            VFXManager.Instance.Play("HitSpark", spots[i]);
+            SplashAt(spots[i], 0.9f, 6);
         }
         yield return new WaitForSeconds(_splitVanishTime + 0.2f);
 
@@ -189,16 +199,16 @@ public class EnemyMirrorSlime : EnemyController
 
     IEnumerator BlobRoutine(Vector2 target)
     {
-        var warn = EnemyFx.WarnCircle(target, _blobRadius, SlimeColor, Layer, _blobFlightTime);
+        var warn = WarnWater(target, _blobRadius, _blobFlightTime);
         _spawned.Add(warn);
 
-        // 작은 슬라임 방울이 포물선으로 날아간다
-        var go = new GameObject("SlimeBlob");
+        // 물덩이가 포물선으로 날아간다
+        var go = new GameObject("WaterBlob");
         go.transform.position = transform.position;
-        go.transform.localScale = Vector3.one * 0.3f;
+        go.transform.localScale = Vector3.one * 2f;
         var sr = go.AddComponent<SpriteRenderer>();
-        sr.sprite = CharSprite.sprite;
-        sr.sharedMaterial = CharSprite.sharedMaterial;
+        sr.sprite = _waterBall;
+        sr.sharedMaterial = Mat;
         sr.sortingLayerID = Layer;
         sr.sortingOrder = CharSprite.sortingOrder + 1;
         _spawned.Add(go);
@@ -208,7 +218,7 @@ public class EnemyMirrorSlime : EnemyController
         if (go != null) Destroy(go);
         if (IsDead) yield break;
         EnemyFx.HurtPlayers(target, _blobRadius);
-        VFXManager.Instance.Play("SpringShockwave", target);
+        SplashAt(target, _blobRadius);
         SoundManager.Instance.PlaySFXPitch("SFX/AreaDamage", 1.4f, 0.6f);
         RingBullets(target, _blobBullets, _blobBulletSpeed, Random.Range(0f, 360f));
     }
@@ -218,7 +228,7 @@ public class EnemyMirrorSlime : EnemyController
         for (int i = 0; i < count; i++)
         {
             float a = (startAngle + 360f / count * i) * Mathf.Deg2Rad;
-            VFXManager.Instance.FireBullet("VFX/TestBullet", center, new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * speed);
+            VFXManager.Instance.FireBullet(_attack.BulletId, center, new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * speed);
         }
     }
 
@@ -236,14 +246,14 @@ public class EnemyMirrorSlime : EnemyController
             to.y = Mathf.Clamp(to.y, _arenaMin.y, _arenaMax.y);
             FaceTo(to);
 
-            _spawned.Add(EnemyFx.WarnCircle(to, _hopHitRadius, SlimeColor, Layer, _hopTime + 0.15f));
+            _spawned.Add(WarnWater(to, _hopHitRadius, _hopTime + 0.15f));
             Squash(CharSprite.transform, _spriteBaseScale, 0.3f, 0.15f);
             yield return new WaitForSeconds(0.15f);
             yield return transform.DOJump(to, 2f, 1, _hopTime).SetEase(Ease.Linear).WaitForCompletion();
 
             Squash(CharSprite.transform, _spriteBaseScale, 0.4f, 0.3f);
             EnemyFx.HurtPlayers(to, _hopHitRadius);
-            VFXManager.Instance.Play("SpringShockwave", to);
+            SplashAt(to, _hopHitRadius, 10);
             SoundManager.Instance.PlaySFXPitch("SFX/AreaDamage", 1.2f, 0.6f);
             IngameManager.Instance.ShakeCamera(0.08f, 0.06f);
             RingBullets(to, _hopBullets, _hopBulletSpeed, i * 18f);
@@ -320,7 +330,7 @@ public class MirrorSlimeDecoy : EnemyController
         for (int i = 0; i < count; i++)
         {
             float a = (baseAngle + (count > 1 ? -spread * 0.5f + spread / (count - 1) * i : 0f)) * Mathf.Deg2Rad;
-            VFXManager.Instance.FireBullet("VFX/TestBullet", from, new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * speed);
+            VFXManager.Instance.FireBullet(_ownerAttack != null ? _ownerAttack.BulletId : "VFX/TestBullet", from, new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * speed);
         }
     }
 
