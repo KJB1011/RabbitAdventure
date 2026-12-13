@@ -8,7 +8,8 @@ using static Defines;
 
 /// <summary>
 /// 상점에 있는 아이템 슬롯(버튼)을 담당하는 스크립트
-/// 고정 아이템(HP·공격력 등) / 스킬 숙련도 두 종류가 있고, 둘 다 여러 번 구매할 수 있다.
+/// 고정 아이템(HP·공격력 등) / 스킬 보석 두 종류가 있고, 둘 다 여러 번 구매할 수 있다.
+/// 보석은 사면 박을 스킬을 고르는 창(UIGemSocket)이 열리고, 박았을 때만 돈을 낸다.
 /// </summary>
 public class ShopSlot : MonoBehaviour,
     IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler
@@ -31,11 +32,11 @@ public class ShopSlot : MonoBehaviour,
     [Header("구매 알림")]
     [SerializeField] ShopNotification _notification;
 
-    public enum SlotType { FixedItem, Mastery }
+    public enum SlotType { FixedItem, Gem }
 
     SlotType _slotType;
     ITEM _fixedItem;
-    SKILL _masterySkill;
+    GemType _gem;
     int _price;
     bool _sold = false;
     Vector3 _originalScale;
@@ -59,50 +60,21 @@ public class ShopSlot : MonoBehaviour,
         gameObject.SetActive(true);
     }
 
-    /// <summary>
-    /// 스킬 숙련도 구매 슬롯 (몇 번이고 살 수 있다). 숙련도 시스템이 없는 스킬은 "준비 중".
-    /// 강화를 고르기 전에는 숙련도 채우기(fillDesc), 고른 뒤에는 강화 교체(rerollDesc) 설명을 보여준다.
-    /// </summary>
-    public void SetupMastery(SKILL skill, Sprite icon, Sprite rerollIcon, string name, string fillDesc, string rerollDesc, int price, Action onPurchased = null)
+    /// <summary>보석 구매 슬롯 (몇 번이고 살 수 있다)</summary>
+    public void SetupGem(GemType gem, Sprite icon, string name, string desc, int price, Action onPurchased = null)
     {
-        _fillIcon = icon;
-        _rerollIcon = rerollIcon;
-        _slotType = SlotType.Mastery;
-        _masterySkill = skill;
+        _slotType = SlotType.Gem;
+        _gem = gem;
         _price = price;
         _onPurchased = onPurchased;
-        _masteryName = name;
-        _fillDesc = fillDesc;
-        _rerollDesc = rerollDesc;
 
+        _itemImage.sprite = icon;
+        if (_nameText != null) _nameText.text = name;
+        if (_descText != null) _descText.text = desc;
         if (_descPanel != null) _descPanel.SetActive(false);
-        RefreshMastery();
 
+        SetSoldLook(false, $"{price} G");
         gameObject.SetActive(true);
-    }
-
-    string _masteryName, _fillDesc, _rerollDesc;
-    Sprite _fillIcon, _rerollIcon;
-
-    // 숙련도 진행도·강화 여부에 따라 이름·설명·가격을 다시 쓴다 (구매할 때마다 바뀐다)
-    void RefreshMastery()
-    {
-        var mastery = SkillMasteryManager.Instance;
-        if (mastery == null || !mastery.HasTrack(_masterySkill))
-        {
-            _itemImage.sprite = _fillIcon;
-            if (_nameText != null) _nameText.text = _masteryName;
-            if (_descText != null) _descText.text = _fillDesc;
-            SetSoldLook(true, "준비 중");
-            return;
-        }
-
-        bool reroll = mastery.IsReroll(_masterySkill);
-        int percent = Mathf.RoundToInt(mastery.GetProgress(_masterySkill) * 100f);
-        _itemImage.sprite = reroll ? _rerollIcon : _fillIcon;
-        if (_nameText != null) _nameText.text = reroll ? $"{_masteryName} (교체)" : $"{_masteryName} ({percent}%)";
-        if (_descText != null) _descText.text = reroll ? _rerollDesc : _fillDesc;
-        SetSoldLook(false, $"{_price} G");
     }
 
     void SetSoldLook(bool sold, string priceText)
@@ -116,22 +88,6 @@ public class ShopSlot : MonoBehaviour,
     {
         _originalScale = _imageRect != null ? _imageRect.localScale : Vector3.one;
         if (_descPanel != null) _descPanel.SetActive(false);
-    }
-
-    // 강화 선택 창에서 고른 뒤에도 슬롯 표시가 바로 바뀌도록
-    void OnEnable()
-    {
-        if (SkillMasteryManager.Instance != null) SkillMasteryManager.Instance.OnMasteryChanged += HandleMasteryChanged;
-    }
-
-    void OnDisable()
-    {
-        if (SkillMasteryManager.Instance != null) SkillMasteryManager.Instance.OnMasteryChanged -= HandleMasteryChanged;
-    }
-
-    void HandleMasteryChanged()
-    {
-        if (_slotType == SlotType.Mastery && _masteryName != null) RefreshMastery();
     }
 
     // ── 호버 ─────────────────────────────────────────────────
@@ -169,25 +125,24 @@ public class ShopSlot : MonoBehaviour,
             return;
         }
 
-        // 강화 선택 창이 열려 있는 동안은 살 수 없다 (돈을 쓰기 전에 확인)
-        if (_slotType == SlotType.Mastery &&
-            (SkillMasteryManager.Instance == null || !SkillMasteryManager.Instance.CanPurchase(_masterySkill)))
+        if (_slotType == SlotType.Gem)
+        {
+            // 이 화면 플레이어의 스킬에 박는 창. 박았을 때만 돈을 낸다 (취소하면 그대로)
+            if (UIGemSocket.IsOpen || SkillGemManager.Instance == null) return;
+            if (_descPanel != null) _descPanel.SetActive(false);
+            SkillGemManager.Instance.OpenSocket(IngameManager.Instance.Player, _gem, socketed =>
+            {
+                if (!socketed) return;
+                IngameManager.Instance.SpendGold(_price);
+                if (this == null) return;
+                ShowFloatingText("구매완료!", new Color(0.2f, 0.9f, 0.2f));
+                _onPurchased?.Invoke();
+            });
             return;
+        }
 
         IngameManager.Instance.SpendGold(_price);
-
-        switch (_slotType)
-        {
-            case SlotType.Mastery:
-                // 덜 찼으면 숙련도 채우기 (가득 차면 강화 선택 창), 이미 골랐으면 강화 교체 창
-                SkillMasteryManager.Instance.Purchase(_masterySkill);
-                RefreshMastery();
-                break;
-
-            case SlotType.FixedItem:
-                ApplyFixedItem();
-                break;
-        }
+        ApplyFixedItem();
 
         ShowFloatingText("구매완료!", new Color(0.2f, 0.9f, 0.2f));
         _onPurchased?.Invoke();

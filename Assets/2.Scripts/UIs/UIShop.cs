@@ -1,18 +1,18 @@
 ﻿using UnityEngine;
+using UnityEngine.Serialization;
 using static Defines;
 
 /// <summary>
 /// 상점을 관리하는 UI 스크립트
-/// 위: 스킬 숙련도 4개 (몇 번이고 구매) / 아래: 고정 아이템 3개
+/// 위: 보석 4개 (루비·사파이어·에메랄드·다이아, 몇 번이고 구매) / 아래: 고정 아이템 3개
 /// </summary>
 public class UIShop : MonoBehaviour
 {
-    [Header("스킬 숙련도 슬롯 (위 4개, 순서: 기본공격·대쉬·강타·필살기)")]
-    [SerializeField] ShopSlot[] _skillSlots = new ShopSlot[4];
-    [SerializeField] Sprite[] _skillIcons = new Sprite[4];
-    [Tooltip("강화를 고른 뒤 (교체 구매) 숙련도 칸에 보여줄 아이콘")]
-    [SerializeField] Sprite _rerollIcon;
-    [SerializeField] int _masteryPrice = 20;
+    [Header("보석 슬롯 (위 4개, 순서: 루비·사파이어·에메랄드·다이아)")]
+    [FormerlySerializedAs("_skillSlots")]
+    [SerializeField] ShopSlot[] _gemSlots = new ShopSlot[4];
+    [FormerlySerializedAs("_masteryPrice")]
+    [SerializeField] int _gemPrice = 20;
 
     [Header("고정 아이템 슬롯 (아래 3개)")]
     [SerializeField] ShopSlot[] _fixedSlots;
@@ -40,38 +40,25 @@ public class UIShop : MonoBehaviour
 
     public void RefreshShop()
     {
-        SetupSkillSlots();
+        SetupGemSlots();
         SetupFixedSlots();
         _statsUI?.Refresh();
     }
 
-    // ── 스킬 숙련도 슬롯 ──────────────────────────────────────
-    private void SetupSkillSlots()
+    // ── 보석 슬롯 ─────────────────────────────────────────────
+    private void SetupGemSlots()
     {
-        for (int i = 0; i < _skillSlots.Length; i++)
+        var gems = SkillGemManager.Instance;
+        for (int i = 0; i < _gemSlots.Length; i++)
         {
-            if (_skillSlots[i] == null) continue;
-
-            var skill = (SKILL)i;
-            string skillName = SkillMasteryManager.SkillName(skill);
-            // 아이콘: 캐릭터 데이터 → 그 캐릭터의 스킬칸 아이콘 → 상점 기본값
-            var character = IngameManager.Instance != null ? IngameManager.Instance.CurrentCharacter : null;
-            var player = IngameManager.Instance != null ? IngameManager.Instance.Player : null;
-            var column = player != null ? player.GetComponentInChildren<UIPlayerSkill>(true) : null;
-            Sprite icon = character != null ? character.GetSkillIcon(i) : null;
-            if (icon == null && column != null) icon = column.GetIcon(skill);
-            if (icon == null) icon = i < _skillIcons.Length ? _skillIcons[i] : null;
-
-            _skillSlots[i].SetupMastery(
-                skill, icon, _rerollIcon != null ? _rerollIcon : icon,
-                $"{skillName} 숙련",
-                $"{skillName} 숙련도를 {FillPercent}% 채웁니다.\n가득 차면 강화를 하나 고를 수 있습니다.",
-                $"지금 {skillName} 강화를 다른 강화로 바꿉니다.\n(지금 강화를 뺀 나머지 중에서 고릅니다)",
-                _masteryPrice, OnPurchased);
+            if (_gemSlots[i] == null) continue;
+            var gem = (GemType)(i + 1);
+            _gemSlots[i].SetupGem(
+                gem, gems != null ? gems.GemIcon(gem) : null, SkillGemManager.GemName(gem),
+                $"{SkillGemManager.GemSummary(gem)}\n스킬에 박으면 그 스킬이 강해집니다.\n같은 보석 3개를 박으면 강화가 붙습니다.",
+                _gemPrice, OnPurchased);
         }
     }
-
-    static int FillPercent => SkillMasteryManager.Instance != null ? SkillMasteryManager.Instance.PurchaseFillPercent : 0;
 
     // ── 고정 아이템 슬롯 ──────────────────────────────────────
     private void SetupFixedSlots()

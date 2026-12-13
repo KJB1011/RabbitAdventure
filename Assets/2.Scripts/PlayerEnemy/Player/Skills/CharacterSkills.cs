@@ -99,7 +99,7 @@ public abstract class CharacterSkills : MonoBehaviour
     // ── 숙련도 강화 ──
     /// <summary>
     /// 이 캐릭터의 강화를 켠다. 처리했으면 true (false면 PlayerController가 경고를 남긴다).
-    /// 어떤 캐릭터가 어떤 강화를 고를 수 있는지는 SkillMasteryManager의 트랙(characterId)에서 정한다.
+    /// 어떤 캐릭터가 어떤 강화를 고를 수 있는지는 SkillGemManager의 트랙(characterId)에서 정한다.
     /// </summary>
     public virtual bool ApplyUpgrade(SkillUpgradeType type) => false;
 

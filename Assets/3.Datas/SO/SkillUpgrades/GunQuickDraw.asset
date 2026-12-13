@@ -14,6 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SkillUpgradeSO
   skill: 1
   type: 24
+  gem: 4
   upgradeName: "\uD035 \uB4DC\uB85C\uC6B0"
   description: "\uAD6C\uB974\uAE30\uAC00 \uB05D\uB098\uACE0 3\uCD08 \uC548\uC5D0
     \uC3D8\uB294 \uCCAB \uBC1C\uC774 \uAC15\uD574\uC9D1\uB2C8\uB2E4.\n\uD655\uC815

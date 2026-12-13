@@ -6888,6 +6888,7 @@ MonoBehaviour:
   _reloadTime: 2
   _damageRate: 1
   _maxRange: 40
+  _gemShotRadiusPerRange: 1.5
   _rapidInterval: 0.15
   _dualRapidScale: 0.5
   _dualDuration: 10

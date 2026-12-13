@@ -108,7 +108,7 @@ public class PlayerProjectile : MonoBehaviour
     int CalcDamage(out bool isCrit)
     {
         float empowerFix = _launchEmpower / Mathf.Max(0.01f, _owner.AttackEmpowerRate);
-        return Mathf.Max(1, Mathf.RoundToInt(_owner.DamageReturn(out isCrit) * _damageRate * empowerFix));
+        return Mathf.Max(1, Mathf.RoundToInt((_notifyType.HasValue ? _owner.DamageReturn(_notifyType.Value, out isCrit) : _owner.DamageReturn(out isCrit)) * _damageRate * empowerFix));
     }
 
     void OnDisable()

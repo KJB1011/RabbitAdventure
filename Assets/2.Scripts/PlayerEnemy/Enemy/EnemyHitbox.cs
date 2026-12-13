@@ -38,8 +38,8 @@ public class EnemyHitbox : MonoBehaviour
         // 이 적의 몸에서 플레이어와 가장 가까운 점 = 칼날이 닿은 곳 (칼끝 일격처럼 맞은 위치를 보는 효과용)
         if (_body == null) _body = GetComponent<Collider2D>();
         Vector2 hitPoint = _body != null ? _body.ClosestPoint(player.transform.position) : (Vector2)transform.position;
-        int damage = player.DamageReturn(hitPoint, out bool isCrit);
         AttackType atkType = player.GetAttackType(other);
+        int damage = player.DamageReturn(atkType, hitPoint, out bool isCrit);
         owner.DamageTaken(damage, atkType);
 
         // 가짜(거울 슬라임 분신): 깜빡이기만 (피해 숫자·아티팩트 알림·적중 연출 없음)

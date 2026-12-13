@@ -366,7 +366,7 @@ public class RabbitMageSkills : CharacterSkills
 
     void DamageEnemy(EnemyBase enemy, float rate, AttackType type, float flashTime)
     {
-        int damage = Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn(out bool isCrit) * rate));
+        int damage = Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn(type, out bool isCrit) * rate));
         enemy.DamageTaken(damage, type);
         IngameManager.Instance.Flash(enemy.CharSprite, flashTime);
         DamageTextManager.Instance.Show(damage, isCrit, enemy.transform.position);
@@ -517,7 +517,7 @@ public class RabbitMageSkills : CharacterSkills
     // follow가 있으면 표시 원과 구슬이 그 적을 따라간다 (지금은 쓰지 않음: 추적 마법도 쏘는 순간의 위치로만 날아간다)
     IEnumerator BasicCastRoutine(Vector2 from, EnemyBase follow, Vector2 target, float rate, Element element = Element.None)
     {
-        float radius = _basicRadius * Player.RangeMultiplier; // 공격범위 증가(아티팩트)는 폭발 크기로
+        float radius = _basicRadius * Player.RangeFor(SKILL.MAIN); // 공격범위 증가(아티팩트)는 폭발 크기로
 
         // 터질 자리 표시: 고리 + 가운데서부터 차오르는 원
         var ring = MakeSprite("BlastRing", _ringSprite, target, 3, Magic(0.85f), radius * 2f);
@@ -705,7 +705,7 @@ public class RabbitMageSkills : CharacterSkills
         Destroy(bolt.gameObject, 0.25f);
         if (!hit) yield break; // 아무것도 못 맞히고 사거리 끝
 
-        float radius = _boltBlastRadius * mul * Player.RangeMultiplier;
+        float radius = _boltBlastRadius * mul * Player.RangeFor(SKILL.MAIN);
         StartCoroutine(RingBurst(pos, radius, 0.25f));
         VFXManager.Instance.Play("Hit", pos);
         SoundManager.Instance.PlaySFXVaried("SFX/Gen_MagicBurst", 0.06f, Mathf.Lerp(1.15f, 0.85f, (mul - 1f) / Mathf.Max(0.01f, _boltMaxScale - 1f)));
@@ -734,8 +734,9 @@ public class RabbitMageSkills : CharacterSkills
 
     // ── 회피기: 텔레포트 ─────────────────────────────────────
     // 강화: 비전 가속 / 텔레포트 마스터리 / 위습 소환(텔레포트 대신) / 기분 전환
-    float TeleportCost => _hasTpMastery ? 0f : _teleportMana;
-    public override bool CanUseDash => _hasWisp ? HasMana(_teleportMana) : (TeleportCost <= 0f || HasMana(TeleportCost));
+    float TeleportCost => _hasTpMastery ? 0f : WispTeleportCost;
+    float WispTeleportCost => _teleportMana * Player.GemCostRate(SKILL.SUB); // 사파이어(회피기)면 줄어든다
+    public override bool CanUseDash => _hasWisp ? HasMana(WispTeleportCost) : (TeleportCost <= 0f || HasMana(TeleportCost));
     public override bool OverridesDash => true;
 
     public override IEnumerator DashOverrideRoutine()
@@ -797,7 +798,7 @@ public class RabbitMageSkills : CharacterSkills
 
     IEnumerator WispCastRoutine()
     {
-        if (!TrySpend(_teleportMana)) yield break;
+        if (!TrySpend(WispTeleportCost)) yield break;
 
         Player.RaiseDashStarted();
         Player.StartInvincible(_wispInvincible + Player.ExtraDashInvincibleTime);
@@ -964,7 +965,7 @@ public class RabbitMageSkills : CharacterSkills
         switch (element)
         {
             case Element.Fire:
-                int tick = Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn() * _burnPerSecond * 0.25f)); // 화상 한 틱 피해 (EnemyDebuffs의 틱 간격)
+                int tick = Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn(AttackType.Basic) * _burnPerSecond * 0.25f)); // 화상 한 틱 피해 (EnemyDebuffs의 틱 간격)
                 foreach (var e in hits)
                 {
                     if (e == null || e.IsDead) continue;
@@ -985,7 +986,7 @@ public class RabbitMageSkills : CharacterSkills
             case Element.Shock:
             {
                 // 체인 라이트닝: 맞은 적 + 그 주변(반경 _shockRadius)의 적을 가까운 순서로 이어 가며 번개가 옮겨 간다
-                float shockRadius = _shockRadius * Player.RangeMultiplier;
+                float shockRadius = _shockRadius * Player.RangeFor(SKILL.MAIN);
                 var targets = new List<EnemyBase>();
                 foreach (var e in hits)
                 {
@@ -1151,7 +1152,7 @@ public class RabbitMageSkills : CharacterSkills
     bool _hasOrbExplode, _hasOrbSplit, _hasOrbOrbit, _hasOrbDecay;
     bool _hasAwaken, _hasCannon, _hasJudge, _hasStarRain; // 필살기 강화
 
-    float OrbManaCost => _orbMana * ManaCostMul; // 비전 가속 중이면 줄어든다
+    float OrbManaCost => _orbMana * ManaCostMul * Player.GemCostRate(SKILL.SUPER); // 비전 가속 중이면 줄어든다
     int OrbCount => _orbCount + (AwakenActive ? 1 : 0); // 대마도사 각성 중에는 한 발 더
     public override bool CanUseSuper => !LaserBusy && HasMana(OrbManaCost);
 
@@ -1303,7 +1304,7 @@ public class RabbitMageSkills : CharacterSkills
     // ── 특수기 강화: 폭발 마력탄 ─────────────────────────────
     void OrbExplode(Vector2 pos)
     {
-        float radius = _orbBlastRadius * Player.RangeMultiplier;
+        float radius = _orbBlastRadius * Player.RangeFor(SKILL.SUPER);
         StartCoroutine(RingBurst(pos, radius, 0.25f));
         VFXManager.Instance.Play("AreaHit", pos);
         SoundManager.Instance.PlaySFXVaried("SFX/Gen_MagicBurst", 0.06f, 0.9f);
@@ -1546,7 +1547,7 @@ public class RabbitMageSkills : CharacterSkills
         {
             float dt = Time.deltaTime;
             life += dt;
-            _mana = Mathf.Max(0f, _mana - _laserManaPerSecond * ManaCostMul * (_hasJudge ? _judgeDrainRate : 1f) * dt); // 비전 가속·천벌의 빛이면 줄어든다
+            _mana = Mathf.Max(0f, _mana - _laserManaPerSecond * ManaCostMul * Player.GemCostRate(SKILL.SPECIAL) * (_hasJudge ? _judgeDrainRate : 1f) * dt); // 비전 가속·천벌의 빛이면 줄어든다
 
             // 천벌의 빛: 레이저 중 일정 간격마다 몸에서 마력탄이 튀어나와 적에게 빛줄기
             if (_hasJudge)
@@ -1596,7 +1597,7 @@ public class RabbitMageSkills : CharacterSkills
         Vector2 origin = LaserOrigin;
         Vector2 center = origin + _laserDir * (_laserLength * 0.5f);
         float angle = Mathf.Atan2(_laserDir.y, _laserDir.x) * Mathf.Rad2Deg;
-        float width = _laserWidth * Player.RangeMultiplier;
+        float width = _laserWidth * Player.RangeFor(SKILL.SPECIAL);
 
         bool hitAny = false;
         var hitEnemies = new HashSet<EnemyBase>();
@@ -1657,7 +1658,7 @@ public class RabbitMageSkills : CharacterSkills
         if (_laserRoot == null) return;
         Vector2 a = LaserOrigin;
         Vector2 b = a + _laserDir * _laserLength;
-        float width = _laserWidth * Player.RangeMultiplier;
+        float width = _laserWidth * Player.RangeFor(SKILL.SPECIAL);
         float open = Mathf.Clamp01(life / 0.08f);                    // 쏘는 순간 굵어지며 열린다
         float pulse = 1f + Mathf.Sin(life * 40f) * 0.08f;            // 가늘게 떨린다
 
@@ -1830,7 +1831,7 @@ public class RabbitMageSkills : CharacterSkills
             if (extra > 0f)
             {
                 if (!Player.IsSpecialKeyHeld) break;                           // 놓으면 발사
-                float use = Mathf.Min(_mana, _cannonManaPerSecond * ManaCostMul * dt);
+                float use = Mathf.Min(_mana, _cannonManaPerSecond * ManaCostMul * Player.GemCostRate(SKILL.SPECIAL) * dt);
                 _mana -= use;
                 spent += use; // 더 모으는 동안 마나 소모
                 if (_mana <= 0f) break;                                       // 마나를 다 쓰면 발사
@@ -1864,7 +1865,7 @@ public class RabbitMageSkills : CharacterSkills
     void FireCannon(float charge)
     {
         Vector2 origin = LaserOrigin;
-        float width = Mathf.Lerp(_cannonWidthMin, _cannonWidthMax, charge) * Player.RangeMultiplier;
+        float width = Mathf.Lerp(_cannonWidthMin, _cannonWidthMax, charge) * Player.RangeFor(SKILL.SPECIAL);
         float rate = Mathf.Lerp(_cannonDamageMin, _cannonDamageMax, charge) * SpecialMul;
         Vector2 center = origin + _laserDir * (_laserLength * 0.5f);
         float angle = Mathf.Atan2(_laserDir.y, _laserDir.x) * Mathf.Rad2Deg;
@@ -2105,14 +2106,14 @@ public class RabbitMageSkills : CharacterSkills
         if (meteor != null) { _starObjects.Remove(meteor.gameObject); HideOrb(meteor.gameObject); }
 
         // 펑
-        float radius = _starBlastRadius * Player.RangeMultiplier;
+        float radius = _starBlastRadius * Player.RangeFor(SKILL.SPECIAL);
         StartCoroutine(RingBurst(impact, radius, 0.25f, StarColor));
         StartCoroutine(ShockSparks(impact, StarColor));
         SoundManager.Instance.PlaySFXVaried("SFX/Gen_MagicBurst", 0.1f, 0.8f);
         IngameManager.Instance.ShakeCamera(0.05f, 0.04f);
         // 피해는 떨어진 자리가 아니라 지금 별의 비 범위(커서 주변) 안의 모든 적에게 (범위 안이면 확실히 맞는다)
         Vector2 area = Player.ClampToMap(Utils.GetMousePos());
-        HitCircle(area, _starAreaRadius * Player.RangeMultiplier, _starDamageRate * SpecialMul, AttackType.Special);
+        HitCircle(area, _starAreaRadius * Player.RangeFor(SKILL.SPECIAL), _starDamageRate * SpecialMul, AttackType.Special);
     }
 
     void ClearStarRain()

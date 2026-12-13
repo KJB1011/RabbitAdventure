@@ -91,7 +91,7 @@ public class PlayerAttack : MonoBehaviour
     }
     IEnumerator CoBasicAttack(Action onComplete)
     {
-        float m = _rangeMultiplier;
+        float m = _owner != null ? _owner.RangeFor(Defines.SKILL.MAIN) : _rangeMultiplier; // 에메랄드(기본기) 포함
 
         switch (_basicStyle)
         {
@@ -174,7 +174,8 @@ public class PlayerAttack : MonoBehaviour
     {
         _attackArea2.enabled = true;
 
-        float multiplier = _rangeMultiplier * scale;
+        float gemRange = _owner != null ? _owner.GemRangeRate(Defines.SKILL.SUPER) : 1f; // 에메랄드(특수기)
+        float multiplier = _rangeMultiplier * gemRange * scale;
         _attackAreaPos2.position = transform.position + transform.right * (_baseSuperDistance * multiplier);
         _attackArea2.offset = new Vector2(_baseSuperDistance * multiplier, 0f); // 범위가 커지면 판정도 앞으로
         _attackArea2.size = _defaultColSize2 * multiplier;
@@ -183,7 +184,7 @@ public class PlayerAttack : MonoBehaviour
         // 범위가 클수록(모아베기 3단계 등) 낮고 묵직하게
         SoundManager.Instance.PlaySFXPitch("SFX/Player_StrongSword", Mathf.Clamp(1f / Mathf.Pow(scale, 0.4f), 0.75f, 1.2f));
         var vfx = VFXManager.Instance.Play("SwordVFX2", (Vector2)_attackAreaPos2.position, transform.rotation);
-        if (vfx != null) vfx.transform.localScale = Vector3.one * _superRangeMultiplier * scale;
+        if (vfx != null) vfx.transform.localScale = Vector3.one * _superRangeMultiplier * gemRange * scale;
 
         yield return new WaitForSeconds(_superActiveTime);
         _attackArea2.enabled = false;

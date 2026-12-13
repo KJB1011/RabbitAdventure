@@ -8,6 +8,25 @@ public class Defines
         MAIN = 0, SUB, SUPER, SPECIAL
     }
 
+    // 스킬에 박는 보석. 같은 보석 3개를 박으면 그 보석에 정해진 강화가 붙는다 (SkillGemManager)
+    public enum GemType
+    {
+        None = 0,
+        Ruby,      // 피해 증가
+        Sapphire,  // 쿨타임·마나 감소 (기본기는 공격 속도)
+        Emerald,   // 범위 증가
+        Diamond,   // 치명타 확률·치명타 피해 증가
+    }
+
+    // 공격 종류 → 스킬
+    public static SKILL ToSkill(AttackType type) => type switch
+    {
+        AttackType.Dash => SKILL.SUB,
+        AttackType.Super => SKILL.SUPER,
+        AttackType.Special => SKILL.SPECIAL,
+        _ => SKILL.MAIN,
+    };
+
     // 플레이어 공격 종류 (아티팩트 발동 조건 구분용)
     public enum AttackType
     {

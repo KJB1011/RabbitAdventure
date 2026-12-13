@@ -10,7 +10,6 @@ using UnityEngine;
 public class IngameManagerEditor : Editor
 {
     const int GoldAmount = 50;
-    const int MasteryAmount = 5;
 
     public override void OnInspectorGUI()
     {
@@ -45,19 +44,19 @@ public class IngameManagerEditor : Editor
             manager.DebugGiveRandomArtifact(FindAllArtifacts());
         ArtifactByNumber(manager);
 
-        // 스킬 숙련도 (전투 중에 가득 차면 전투가 끝난 뒤 강화 선택 창이 열린다)
+        // 스킬 보석 (누르면 그 보석을 박을 스킬을 고르는 창이 열린다)
         EditorGUILayout.Space(4);
-        EditorGUILayout.LabelField("스킬 숙련도", EditorStyles.miniBoldLabel);
+        EditorGUILayout.LabelField("스킬 보석", EditorStyles.miniBoldLabel);
         EditorGUILayout.BeginHorizontal();
-        if (GUILayout.Button("모든 숙련도 +25%"))
-            manager.DebugAddMasteryAll(0.25f);
-        if (GUILayout.Button("모든 숙련도 가득"))
-            manager.DebugAddMasteryAll(1f);
+        foreach (Defines.GemType gem in System.Enum.GetValues(typeof(Defines.GemType)))
+        {
+            if (gem == Defines.GemType.None) continue;
+            if (GUILayout.Button(SkillGemManager.GemName(gem)))
+                manager.DebugGiveGem(gem);
+        }
         EditorGUILayout.EndHorizontal();
-        MasteryButtons(manager, Defines.SKILL.MAIN, 20);
-        MasteryButtons(manager, Defines.SKILL.SUB, MasteryAmount);
-        MasteryButtons(manager, Defines.SKILL.SUPER, 2);
-        MasteryButtons(manager, Defines.SKILL.SPECIAL, 1);
+        if (GUILayout.Button("스테이지 보석 보상 창"))
+            manager.DebugStageGemReward();
     }
 
     static int _artifactNumber = 1;
@@ -93,18 +92,6 @@ public class IngameManagerEditor : Editor
             EditorGUILayout.EndHorizontal();
         }
         EditorGUI.indentLevel--;
-    }
-
-    // 한 줄에 [○○ 숙련도 +n] [○○ 숙련도 가득]
-    static void MasteryButtons(IngameManager manager, Defines.SKILL skill, int amount)
-    {
-        string name = SkillMasteryManager.SkillName(skill);
-        EditorGUILayout.BeginHorizontal();
-        if (GUILayout.Button($"{name} 숙련도 +{amount}"))
-            manager.DebugAddMastery(skill, amount);
-        if (GUILayout.Button($"{name} 숙련도 가득"))
-            manager.DebugAddMastery(skill, 9999);
-        EditorGUILayout.EndHorizontal();
     }
 
     // 프로젝트 안의 모든 ArtifactSO 에셋을 찾는다 → 새 아티팩트를 만들어도 따로 등록할 필요 없음

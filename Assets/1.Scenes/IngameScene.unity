@@ -1141,18 +1141,12 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: dffeec3d28e720c41bb0d94d829f7ed3, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::UIShop
-  _skillSlots:
+  _gemSlots:
   - {fileID: 1295106457}
   - {fileID: 1321983349}
   - {fileID: 472580318}
   - {fileID: 739503444}
-  _skillIcons:
-  - {fileID: -4295039307428948894, guid: ea5ad826088a0b74dbf47f27299e4e15, type: 3}
-  - {fileID: 8530889235992783434, guid: 86bce1219646a554ab1937cd6590d889, type: 3}
-  - {fileID: -6578280660335621614, guid: 7ef5417a694a94447b11e8ffad06bc3f, type: 3}
-  - {fileID: 5553918073550965805, guid: 7f39be8d9d73a8b4395d8250026b8ec3, type: 3}
-  _rerollIcon: {fileID: 21300000, guid: ea47ec6545fb4a2286d920b45c1e94e4, type: 3}
-  _masteryPrice: 20
+  _gemPrice: 20
   _fixedSlots:
   - {fileID: 1644907312}
   - {fileID: 270321838}
@@ -16885,7 +16879,7 @@ GameObject:
   - component: {fileID: 853379099}
   - component: {fileID: 853379098}
   m_Layer: 0
-  m_Name: SkillMasteryManager
+  m_Name: SkillGemManager
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -16902,11 +16896,10 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: 799c76624889452ab5f56201246c4c8e, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::SkillMasteryManager
+  m_EditorClassIdentifier: Assembly-CSharp::SkillGemManager
   _tracks:
   - characterId: 
     skill: 0
-    required: 100
     upgrades:
     - {fileID: 11400000, guid: 3079f6dd05a173e44a32eea52479bcbb, type: 2}
     - {fileID: 11400000, guid: ada3bde1dc8ce6f46a4a1f2016cab8d9, type: 2}
@@ -16914,7 +16907,6 @@ MonoBehaviour:
     - {fileID: 11400000, guid: 122c19d4b1de53545a7db3a448c6edcd, type: 2}
   - characterId: 
     skill: 1
-    required: 20
     upgrades:
     - {fileID: 11400000, guid: 8499689be7f64207974e2c614f19e687, type: 2}
     - {fileID: 11400000, guid: b7f528ea95384a639b81f1d0216a87d0, type: 2}
@@ -16922,7 +16914,6 @@ MonoBehaviour:
     - {fileID: 11400000, guid: 48126480a99c82b4dba2cbad68c9129f, type: 2}
   - characterId: 
     skill: 2
-    required: 10
     upgrades:
     - {fileID: 11400000, guid: 4b843cc1831df10449c4891a1825dff2, type: 2}
     - {fileID: 11400000, guid: 56d77f6698b080f47bd360146153c687, type: 2}
@@ -16930,7 +16921,6 @@ MonoBehaviour:
     - {fileID: 11400000, guid: 7e4100c6c39360342a46a24cb5ced75f, type: 2}
   - characterId: 
     skill: 3
-    required: 5
     upgrades:
     - {fileID: 11400000, guid: fd04b12599540db43ad3099d78a7c647, type: 2}
     - {fileID: 11400000, guid: f4a216055424bd242a7ae79fe2dc8873, type: 2}
@@ -16938,7 +16928,6 @@ MonoBehaviour:
     - {fileID: 11400000, guid: e7c0ace5276232c41b4c4a82327cf313, type: 2}
   - characterId: rabbit_gunner
     skill: 0
-    required: 100
     upgrades:
     - {fileID: 11400000, guid: eea8173c97292a9418b7fd33211acf7d, type: 2}
     - {fileID: 11400000, guid: dd22ade1ab843834ebbc108b4c721f81, type: 2}
@@ -16946,7 +16935,6 @@ MonoBehaviour:
     - {fileID: 11400000, guid: 48c30ea7d5c75b94ea1ec81cefec0d82, type: 2}
   - characterId: rabbit_gunner
     skill: 1
-    required: 20
     upgrades:
     - {fileID: 11400000, guid: 73c57f41f119f5c499248158e55baf08, type: 2}
     - {fileID: 11400000, guid: ad2e6e363d1bba949b5c695074991b8b, type: 2}
@@ -16954,7 +16942,6 @@ MonoBehaviour:
     - {fileID: 11400000, guid: 10a06318291e1e84fbd8d954520c5688, type: 2}
   - characterId: rabbit_gunner
     skill: 2
-    required: 10
     upgrades:
     - {fileID: 11400000, guid: 67e32297226a556449be17a98d82473d, type: 2}
     - {fileID: 11400000, guid: 5838de9f03ae2f94dbba8f350647ec15, type: 2}
@@ -16962,7 +16949,6 @@ MonoBehaviour:
     - {fileID: 11400000, guid: 4171e6aba6c3dbf4fb55cebd36ea8b00, type: 2}
   - characterId: rabbit_gunner
     skill: 3
-    required: 5
     upgrades:
     - {fileID: 11400000, guid: b0cac6f1aa40c464c8aa739b4a496326, type: 2}
     - {fileID: 11400000, guid: cd376440550f2b94ca33679f08497f77, type: 2}
@@ -16970,7 +16956,6 @@ MonoBehaviour:
     - {fileID: 11400000, guid: 95efb5eeaa87e0c498d642f3180fccda, type: 2}
   - characterId: rabbit_mage
     skill: 0
-    required: 60
     upgrades:
     - {fileID: 11400000, guid: bf44b82756c94d19a8a3bbd9f5a2817b, type: 2}
     - {fileID: 11400000, guid: 5ec5bc6be4314512a8244069032f8abc, type: 2}
@@ -16978,7 +16963,6 @@ MonoBehaviour:
     - {fileID: 11400000, guid: cde5ccfab4be421c9f235605e238ac5e, type: 2}
   - characterId: rabbit_mage
     skill: 1
-    required: 20
     upgrades:
     - {fileID: 11400000, guid: 13a97adf36344ddea94f14a2b2635416, type: 2}
     - {fileID: 11400000, guid: 88b64ae95962442dbc6fcbb5f2dfc26c, type: 2}
@@ -16986,7 +16970,6 @@ MonoBehaviour:
     - {fileID: 11400000, guid: 659729ab8ad3479a8da188d8fedd2d92, type: 2}
   - characterId: rabbit_mage
     skill: 2
-    required: 10
     upgrades:
     - {fileID: 11400000, guid: 403edc8dca684770adc3422ca1265be9, type: 2}
     - {fileID: 11400000, guid: bc89a36e272c481194d8a2866643a619, type: 2}
@@ -16994,16 +16977,22 @@ MonoBehaviour:
     - {fileID: 11400000, guid: e170cb896af14149a971ff741f348624, type: 2}
   - characterId: rabbit_mage
     skill: 3
-    required: 5
     upgrades:
     - {fileID: 11400000, guid: da7e69716c124411b84f3608f97a3eb3, type: 2}
     - {fileID: 11400000, guid: 199207f997e44cb5bb8e3c401d261b35, type: 2}
     - {fileID: 11400000, guid: 574f15db145e4a5db84cad93b62f9312, type: 2}
     - {fileID: 11400000, guid: dd7287dc54ba4695adaa26a4c144eb96, type: 2}
-  _purchaseFillRatio: 0.2
-  _choiceTitleFormat: "{0} \uAC15\uD654\uB97C \uD558\uB098 \uC120\uD0DD\uD558\uC138\uC694"
-  _rerollTitleFormat: "{0} \uAC15\uD654\uB97C \uBC14\uAFC0 \uC218 \uC788\uC5B4\uC694"
-  _choiceCount: 3
+  _maxGems: 3
+  _gemIcons:
+  - {fileID: 21300000, guid: b87858db8af40336db3a31285cff099b, type: 3}
+  - {fileID: 21300000, guid: 6bc0dda640f676433f8dbca19030cfef, type: 3}
+  - {fileID: 21300000, guid: fc722d9e61cc8420d49f5c92b5f0afae, type: 3}
+  - {fileID: 21300000, guid: 7060128d7ac9b97bc96065771f6e7970, type: 3}
+  _rubyDamage: 0.08
+  _sapphireSpeed: 0.08
+  _emeraldRange: 0.1
+  _diamondCritRate: 5
+  _diamondCritDamage: 0.1
 --- !u!4 &853379099
 Transform:
   m_ObjectHideFlags: 0

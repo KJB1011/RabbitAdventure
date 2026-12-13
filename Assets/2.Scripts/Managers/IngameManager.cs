@@ -13,7 +13,7 @@ using UnityEngine.SceneManagement;
 /// 내부에서는 모든 스테이지의 노드를 한 줄(_nodes)로 펼쳐서 쓰고, 스테이지가 바뀌는 노드 앞에서 타이틀을 띄운다.
 ///
 /// 여러 플레이어:
-///   - Player는 "이 화면의 주인" 플레이어 (UI·상점·아티팩트·숙련도가 붙는 쪽)
+///   - Player는 "이 화면의 주인" 플레이어 (UI·상점·아티팩트·보석이 붙는 쪽)
 ///   - 노드 이동·재시작·부활·게임오버 판정은 PlayerController.All(모든 플레이어)을 대상으로 한다
 ///   - 한 명이 쓰러져도 남은 플레이어가 있으면 계속 진행하고, 노드를 클리어하면 쓰러진 플레이어를 일으킨다
 ///   - 모두 쓰러지면 마지막으로 쓰러진 플레이어를 클로즈업 → 시간을 멈추고 결과창 (UIRunResult)
@@ -74,6 +74,8 @@ public class IngameManager : MonoBehaviour
 
     [Header("골드")]
     [SerializeField] TextMeshProUGUI _goldText;
+    /// <summary>코드로 만드는 창(보석 박기 등)에 쓰는 한글 폰트</summary>
+    public TMP_FontAsset UIFont => _goldText != null ? _goldText.font : null;
     public int Gold { get; private set; } = 0; // 바꿀 때는 AddGold / SpendGold만 사용 (알림이 빠지지 않게)
 
     /// <summary>골드가 바뀔 때 알림 (바뀐 뒤의 골드). 아티팩트 등에서 사용</summary>
@@ -106,7 +108,7 @@ public class IngameManager : MonoBehaviour
 
     int _goldAtNodeStart; // 지금 노드를 시작할 때의 골드
 
-    [Tooltip("전투가 끝난 뒤 스킬 강화 선택 창이 뜨기까지 기다리는 시간")]
+    [Tooltip("스테이지 보스를 잡은 뒤 보석 보상 창이 뜨기까지 기다리는 시간")]
     [SerializeField] float _masteryChoiceDelay = 0.8f;
 
     public bool _isBattle = false;
@@ -318,7 +320,7 @@ public class IngameManager : MonoBehaviour
 
     /// <summary>
     /// 캐릭터 교체 (연습방에서 사용). 지금 자리에 새 캐릭터를 만들고 예전 플레이어는 지운다.
-    /// 플레이어를 붙잡고 있는 매니저들(아티팩트·숙련도)은 새 플레이어로 다시 연결한다.
+    /// 플레이어를 붙잡고 있는 매니저들(아티팩트·보석)은 새 플레이어로 다시 연결한다.
     /// </summary>
     public void ChangeCharacter(CharacterSO character)
     {
@@ -368,9 +370,10 @@ public class IngameManager : MonoBehaviour
         if (ArtifactManager.Instance != null)
             ArtifactManager.Instance.SetPlayer(player);
 
-        // 스킬 숙련도도 플레이어의 스킬 사용을 지켜보도록 연결
-        if (SkillMasteryManager.Instance != null)
-            SkillMasteryManager.Instance.SetPlayer(player);
+        // 스킬 보석: 이 화면 플레이어의 보석을 새 플레이어로 옮기고 강화를 다시 붙인다
+        player.CharacterId = CurrentCharacter != null ? CurrentCharacter.characterId : null;
+        if (SkillGemManager.Instance != null)
+            SkillGemManager.Instance.SetPlayer(player);
 
         player.SetInitChar(Nickname);
         return player;
@@ -444,12 +447,12 @@ public class IngameManager : MonoBehaviour
     {
         _isTransitioning = true;
 
-        // 전투 중에 스킬 숙련도가 가득 찼다면, 결과창보다 먼저 강화를 고르게 한다
-        var mastery = SkillMasteryManager.Instance;
-        if (isBattle && mastery != null && mastery.HasPendingChoice)
+        // 스테이지의 마지막 전투(보스)를 끝냈으면 보석을 하나 받는다 (마지막 스테이지는 게임이 끝나므로 제외)
+        bool stageEnd = _currentIndex + 1 < _nodes.Length && _nodeStage[_currentIndex + 1] != _nodeStage[_currentIndex];
+        if (isBattle && stageEnd && SkillGemManager.Instance != null)
         {
             yield return new WaitForSeconds(_masteryChoiceDelay); // 마지막 적이 쓰러지는 모습을 잠깐 보여준다
-            yield return StartCoroutine(mastery.ResolvePendingChoices());
+            yield return StartCoroutine(SkillGemManager.Instance.StageRewardRoutine());
         }
 
         // 쓰러진 플레이어는 노드를 클리어하면 일어나서 함께 출구 포털로 간다
@@ -575,10 +578,9 @@ public class IngameManager : MonoBehaviour
     // 다른 노드(스테이지)로 전환
     private void ActivateNode(int index)
     {
-        // 재시작하면 이 값들로 되돌린다 (같은 적을 다시 잡거나 일부러 죽으면서 골드·숙련도를 버는 것 방지)
+        // 재시작하면 이 값들로 되돌린다 (같은 적을 다시 잡거나 일부러 죽으면서 골드를 버는 것 방지)
         _goldAtNodeStart = Gold;
         if (_runStartTime < 0f && !(_nodes[index] is PracticeNode)) _runStartTime = Time.realtimeSinceStartup;
-        if (SkillMasteryManager.Instance != null) SkillMasteryManager.Instance.SaveNodeStart();
         _nodes[index].gameObject.SetActive(true);
         _nodes[index].StartNode(OnNodeComplete);
         Debug.Log($"[IngameManager] Node {index} 시작: {_nodes[index].GetType().Name}");
@@ -623,11 +625,10 @@ public class IngameManager : MonoBehaviour
         _totalBattleTime = 0f;
         _isBattle = false;
 
-        // 이번 노드에서 번 골드·숙련도는 없던 일로 (노드를 시작할 때의 값으로)
+        // 이번 노드에서 번 골드는 없던 일로 (노드를 시작할 때의 값으로)
         Gold = _goldAtNodeStart;
         if (_goldText != null) _goldText.text = Gold.ToString();
         OnGoldChanged?.Invoke(Gold);
-        if (SkillMasteryManager.Instance != null) SkillMasteryManager.Instance.RestoreNodeStart();
 
         GetHPBar()?.Hide();
         GetHPBar2()?.Hide();
@@ -760,32 +761,18 @@ public class IngameManager : MonoBehaviour
         manager.Acquire(artifact);
     }
 
-    // 스킬 숙련도 올리기 (가득 차면 전투가 아닐 때 강화 선택 창이 열린다)
-    public void DebugAddMastery(Defines.SKILL skill, int amount)
+    // 보석 하나를 박는 창을 연다 (상점에서 산 것처럼)
+    public void DebugGiveGem(Defines.GemType gem)
     {
-        var mastery = SkillMasteryManager.Instance;
-        if (mastery == null) { Debug.LogWarning("[Debug] SkillMasteryManager가 씬에 없습니다"); return; }
-        mastery.AddPoints(skill, amount, ignoreBattleCheck: true);
-        Debug.Log($"[Debug] {SkillMasteryManager.SkillName(skill)} 숙련도 +{amount} → {mastery.GetProgress(skill) * 100f:0}%");
-
-        // 전투 중이면 전투가 끝날 때, 아니면 바로 선택 창
-        if (!_isBattle && !_isTransitioning) mastery.TryResolveNow();
+        if (SkillGemManager.Instance == null) { Debug.LogWarning("[Debug] SkillGemManager가 씬에 없습니다"); return; }
+        SkillGemManager.Instance.OpenSocket(_player, gem, null);
     }
 
-    // 모든 스킬 숙련도를 필요량의 ratio만큼 올린다 (1 = 전부 가득 → 선택 창이 차례로 열린다)
-    public void DebugAddMasteryAll(float ratio)
+    // 스테이지 보상 창 (보석 4개 중 하나 고르기)
+    public void DebugStageGemReward()
     {
-        var mastery = SkillMasteryManager.Instance;
-        if (mastery == null) { Debug.LogWarning("[Debug] SkillMasteryManager가 씬에 없습니다"); return; }
-
-        foreach (Defines.SKILL skill in System.Enum.GetValues(typeof(Defines.SKILL)))
-        {
-            int amount = Mathf.CeilToInt(mastery.GetRequired(skill) * ratio);
-            if (amount > 0) mastery.AddPoints(skill, amount, ignoreBattleCheck: true);
-        }
-        Debug.Log($"[Debug] 모든 숙련도 +{ratio * 100f:0}%");
-
-        if (!_isBattle && !_isTransitioning) mastery.TryResolveNow();
+        if (SkillGemManager.Instance == null) { Debug.LogWarning("[Debug] SkillGemManager가 씬에 없습니다"); return; }
+        StartCoroutine(SkillGemManager.Instance.StageRewardRoutine());
     }
 #endif
 
@@ -918,7 +905,7 @@ public class IngameManager : MonoBehaviour
     // 결과창 (게임오버·클리어 공용)
     void ShowRunResult(bool cleared)
     {
-        var mastery = SkillMasteryManager.Instance;
+        var gems = SkillGemManager.Instance;
         var column = _player != null ? _player.GetComponentInChildren<UIPlayerSkill>(true) : null;
         var icons = new Sprite[4];
         var upgrades = new SkillUpgradeSO[4];
@@ -927,7 +914,7 @@ public class IngameManager : MonoBehaviour
             var skill = (Defines.SKILL)i;
             icons[i] = CurrentCharacter != null ? CurrentCharacter.GetSkillIcon(i) : null;
             if (icons[i] == null && column != null) icons[i] = column.GetIcon(skill);
-            upgrades[i] = mastery != null ? mastery.GetChosen(skill) : null;
+            upgrades[i] = gems != null ? gems.GetChosen(_player, skill) : null;
         }
 
         var data = new UIRunResult.Data

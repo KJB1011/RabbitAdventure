@@ -28,7 +28,7 @@ public class UIPlayerStatusPanel : MonoBehaviour
     [Tooltip("순서 동일. 스킬 아이콘 가운데의 남은 쿨타임 숫자 (Raycast Target 끄기).\n" +
              "컴포넌트 ⋮ 메뉴 → '쿨타임 숫자 자동 연결'로 한 번에 채울 수 있다")]
     [SerializeField] TextMeshProUGUI[] _skillCooldownTexts = new TextMeshProUGUI[4];
-    [Tooltip("순서 동일. 스킬 아이콘 아래의 숙련도 게이지 (Image Type: Filled, Horizontal). 없는 스킬은 비워 둔다")]
+    [Tooltip("순서 동일. 스킬 아이콘 아래의 보석 게이지 (박은 보석 수 / 3, Image Type: Filled, Horizontal). 없는 스킬은 비워 둔다")]
     [SerializeField] Image[] _skillMasteryFills = new Image[4];
 
     [Header("펼쳐지는 부분 (스탯)")]
@@ -43,8 +43,7 @@ public class UIPlayerStatusPanel : MonoBehaviour
     [SerializeField] Key _toggleKey = Key.Tab;
     [SerializeField] float _toggleTime = 0.25f;
 
-    static readonly Color MasteryFillColor = new Color(0.55f, 0.85f, 1f);  // 숙련도 채우는 중 (하늘색)
-    static readonly Color MasteryDoneColor = new Color(1f, 0.82f, 0.3f);   // 강화 완료 (금색)
+    static readonly Color GemDoneColor = new Color(1f, 0.82f, 0.3f);   // 같은 보석 3개로 강화가 붙음 (금색)
 
     bool _isExpanded;
     Tween _toggleTween;
@@ -92,7 +91,7 @@ public class UIPlayerStatusPanel : MonoBehaviour
         }
     }
 
-    // 캐릭터가 바뀌었거나(연습방) 숙련도 강화를 골랐을 때 아이콘·설명을 다시 채운다
+    // 캐릭터가 바뀌었거나(연습방) 보석을 박았을 때 아이콘·설명을 다시 채운다
     void ApplyCharacter()
     {
         CacheSkillUI();
@@ -101,7 +100,7 @@ public class UIPlayerStatusPanel : MonoBehaviour
         _appliedPlayer = _player;
 
         var column = _player != null ? _player.GetComponentInChildren<UIPlayerSkill>(true) : null;
-        var mastery = SkillMasteryManager.Instance;
+        var gems = SkillGemManager.Instance;
 
         for (int i = 0; i < _skillIcons.Length; i++)
         {
@@ -124,21 +123,32 @@ public class UIPlayerStatusPanel : MonoBehaviour
                     ? character.skillDescriptions[i]
                     : _defaultDescs[i];
 
-                var chosen = mastery != null ? mastery.GetChosen(skill) : null;
+                if (gems != null && gems.GetCount(_player, skill) > 0)
+                {
+                    var gem = gems.GetGem(_player, skill);
+                    desc += $"\n\n<color=#{ColorUtility.ToHtmlStringRGB(SkillGemManager.GemColor(gem))}>{SkillGemManager.GemName(gem)} {gems.GetCount(_player, skill)}/{gems.MaxGems}</color>: {gems.StatText(_player, skill, gem, gems.GetCount(_player, skill))}";
+                }
+                var chosen = gems != null ? gems.GetChosen(_player, skill) : null;
                 if (chosen != null && !string.IsNullOrEmpty(chosen.upgradeName))
                     desc += $"\n\n<color=#FFD966>강화: {chosen.upgradeName}</color>\n{chosen.description}";
 
-                string title = SkillMasteryManager.SkillName(skill);
+                string title = SkillGemManager.SkillName(skill);
                 _skillTooltips[i].Set(string.IsNullOrEmpty(title) ? _defaultTitles[i] : title, desc);
             }
         }
     }
 
+    // 내 플레이어의 보석이 바뀌었을 때만 아이콘·설명을 다시 채운다
+    void HandleGemsChanged(PlayerController player)
+    {
+        if (player == _player) ApplyCharacter();
+    }
+
     void Start()
     {
         SetExpanded(false, instant: true);
-        if (SkillMasteryManager.Instance != null)
-            SkillMasteryManager.Instance.OnMasteryChanged += ApplyCharacter;
+        if (SkillGemManager.Instance != null)
+            SkillGemManager.Instance.OnGemsChanged += HandleGemsChanged;
         // 에디터에서는 "3"처럼 미리보기 숫자를 넣어 디자인을 맞춰도 되고, 시작할 때 숨긴다
         foreach (var text in _skillCooldownTexts)
             if (text != null) text.enabled = false;
@@ -150,8 +160,8 @@ public class UIPlayerStatusPanel : MonoBehaviour
 
     void OnDestroy()
     {
-        if (SkillMasteryManager.Instance != null)
-            SkillMasteryManager.Instance.OnMasteryChanged -= ApplyCharacter;
+        if (SkillGemManager.Instance != null)
+            SkillGemManager.Instance.OnGemsChanged -= HandleGemsChanged;
         if (ArtifactManager.Instance != null)
             ArtifactManager.Instance.OnArtifactsChanged -= RefreshArtifacts;
     }
@@ -182,17 +192,17 @@ public class UIPlayerStatusPanel : MonoBehaviour
         SetCooldown(2, _player.SuperSkillCooldownRatio, _player.SuperSkillCooldownLeft);
         SetCooldown(3, _player.SpecialSkillCooldownRatio, _player.SpecialSkillCooldownLeft);
 
-        // 숙련도 게이지 (가득 차서 강화를 고르면 금색)
-        var mastery = SkillMasteryManager.Instance;
-        if (mastery != null)
+        // 보석 게이지 (박은 수만큼 그 보석 색으로, 강화가 붙으면 금색)
+        var gemManager = SkillGemManager.Instance;
+        if (gemManager != null)
         {
             for (int i = 0; i < _skillMasteryFills.Length; i++)
             {
                 var fill = _skillMasteryFills[i];
                 if (fill == null) continue;
                 var skill = (Defines.SKILL)i;
-                fill.fillAmount = mastery.GetProgress(skill);
-                fill.color = mastery.GetChosen(skill) != null ? MasteryDoneColor : MasteryFillColor;
+                fill.fillAmount = (float)gemManager.GetCount(_player, skill) / Mathf.Max(1, gemManager.MaxGems);
+                fill.color = gemManager.GetChosen(_player, skill) != null ? GemDoneColor : SkillGemManager.GemColor(gemManager.GetGem(_player, skill));
             }
         }
 

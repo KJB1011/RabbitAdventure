@@ -8,7 +8,7 @@ using static Defines;
 
 /// <summary>
 /// 런이 끝났을 때(게임오버·클리어) 뜨는 결과창. 씬에 미리 두지 않고 열 때 코드로 만든다.
-/// 런 요약 / 총 피해량(스킬별 그래프) / 최대 한 방·평균 DPS / 쓰러진 횟수 / 숙련도 강화 / 아티팩트.
+/// 런 요약 / 총 피해량(스킬별 그래프) / 최대 한 방·평균 DPS / 쓰러진 횟수 / 보석 강화 / 아티팩트.
 /// 게임오버면 시간이 멈춰 있으므로 연출은 모두 실제 시간(SetUpdate(true))으로 돌린다.
 /// </summary>
 public class UIRunResult : MonoBehaviour
@@ -197,10 +197,10 @@ public class UIRunResult : MonoBehaviour
         CountUp(dps, Mathf.RoundToInt(d.avgDps), 1f, 0.6f, v => v.ToString("N0"));
     }
 
-    // 고른 숙련도 강화 4칸 (마우스를 올리면 설명)
+    // 보석으로 붙은 강화 4칸 (마우스를 올리면 설명)
     void BuildUpgrades(RectTransform panel, Data d)
     {
-        Text(panel, 40, 676, 400, 34, "숙련도 강화", 26, SubText, TextAlignmentOptions.Left);
+        Text(panel, 40, 676, 400, 34, "보석 강화", 26, SubText, TextAlignmentOptions.Left);
         for (int i = 0; i < 4; i++)
         {
             float x = 40 + i * 96;
@@ -211,7 +211,7 @@ public class UIRunResult : MonoBehaviour
             if (up != null && up.icon != null)
             {
                 var img = Icon(slot, 4, 4, 76, up.icon);
-                Tooltip(img.gameObject, $"[{SkillMasteryManager.SkillName(skill)}] {up.upgradeName}", up.description);
+                Tooltip(img.gameObject, $"[{SkillGemManager.SkillName(skill)}] {up.upgradeName}", up.description);
             }
             else
             {
@@ -220,7 +220,7 @@ public class UIRunResult : MonoBehaviour
                 if (img != null) img.color = new Color(1f, 1f, 1f, 0.2f);
                 Text(slot, 0, 22, 84, 40, "?", 34, new Color(1f, 1f, 1f, 0.6f), TextAlignmentOptions.Center, bold: true);
                 var hover = img != null ? img.gameObject : slot.gameObject;
-                Tooltip(hover, $"{SkillMasteryManager.SkillName(skill)} 강화", "아직 고르지 않았어요");
+                Tooltip(hover, $"{SkillGemManager.SkillName(skill)} 강화", "같은 보석 3개를 박지 않았어요");
             }
         }
     }

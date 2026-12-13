@@ -156,7 +156,7 @@ public class RabbitSwordUpgrades : MonoBehaviour
     // ══ 강화 적용 ═══════════════════════════════════════════════
 
     /// <summary>
-    /// SkillMasteryManager에서 고른 강화를 켠다 (PlayerController → RabbitSwordSkills.ApplyUpgrade가 넘겨준다).
+    /// SkillGemManager에서 붙은 강화를 켠다 (같은 보석 3개) (PlayerController → RabbitSwordSkills.ApplyUpgrade가 넘겨준다).
     /// 검사 강화가 아니면 false
     /// </summary>
     public bool Apply(SkillUpgradeType type)
@@ -342,7 +342,7 @@ public class RabbitSwordUpgrades : MonoBehaviour
     // 적 하나에게 피해 + 맞는 연출
     void HitEnemy(EnemyBase enemy, Vector2 from, float rate, AttackType? source)
     {
-        int damage = Mathf.Max(1, Mathf.RoundToInt(_player.DamageReturn(out bool isCrit) * rate));
+        int damage = Mathf.Max(1, Mathf.RoundToInt((source.HasValue ? _player.DamageReturn(source.Value, out bool isCrit) : _player.DamageReturn(out isCrit)) * rate));
         enemy.DamageTaken(damage, source);
         IngameManager.Instance.Flash(enemy.CharSprite, 0.05f);
         DamageTextManager.Instance.Show(damage, isCrit, enemy.transform.position);
@@ -383,7 +383,7 @@ public class RabbitSwordUpgrades : MonoBehaviour
 
         Vector2 pos = transform.position;
         bool hitAny = false;
-        foreach (var hit in Physics2D.OverlapCircleAll(pos, _galeHitRadius))
+        foreach (var hit in Physics2D.OverlapCircleAll(pos, _galeHitRadius * _player.GemRangeRate(SKILL.SUB)))
         {
             if (hit.TryGetComponent(out EnemyHitbox _))
             {
@@ -656,7 +656,7 @@ public class RabbitSwordUpgrades : MonoBehaviour
         _player.IsAttacking = true;
         _player.BeginEmpoweredAttack();
 
-        float m = _player.RangeMultiplier;
+        float m = _player.RangeFor(SKILL.SUPER);
         for (int i = 0; i < _spinCount; i++)
         {
             Vector2 c = transform.position;
@@ -756,7 +756,7 @@ public class RabbitSwordUpgrades : MonoBehaviour
             // 쓴 순간의 "다음 공격 강화"를 검에 실어 보낸다 (검은 4초 동안 나중에 때리므로)
             var go = Instantiate(prefab, transform.position, Quaternion.identity);
             if (go.TryGetComponent(out PlayerSwordZone zone))
-                zone.Begin(this, _plantRadius * _player.RangeMultiplier, _plantDuration, _plantTickInterval,
+                zone.Begin(this, _plantRadius * _player.RangeFor(SKILL.SUPER), _plantDuration, _plantTickInterval,
                            _plantDamageRate, _player.AttackEmpowerRate);
         }
 
@@ -904,7 +904,7 @@ public class RabbitSwordUpgrades : MonoBehaviour
 
         foreach (var e in EnemiesOnScreen())
         {
-            int damage = Mathf.Max(1, Mathf.RoundToInt(_player.DamageReturn() * rate * SpecialMul));
+            int damage = Mathf.Max(1, Mathf.RoundToInt(_player.DamageReturn(AttackType.Special) * rate * SpecialMul));
             e.DamageTaken(damage, AttackType.Special);
             IngameManager.Instance.Flash(e.CharSprite, 0.3f);
             DamageTextManager.Instance.ShowSpecial(damage, e.transform.position);
@@ -1034,7 +1034,7 @@ public class RabbitSwordUpgrades : MonoBehaviour
         if (body != null) mark.sortingLayerID = body.sortingLayerID;
         mark.sortingOrder = 2;
         mark.color = new Color(0.75f, 0.9f, 1f, 0.9f);
-        float radius = _skyImpactRadius * _player.RangeMultiplier;
+        float radius = _skyImpactRadius * _player.RangeFor(SKILL.SPECIAL);
         float ringSize = ringSprite != null ? Mathf.Max(0.01f, ringSprite.bounds.size.x) : 1f;
         mark.transform.localScale = Vector3.one * (radius * 2f / ringSize);
         Vector2 target = _player.ClampToMap(Utils.GetMousePos());
@@ -1129,7 +1129,7 @@ public class RabbitSwordUpgrades : MonoBehaviour
 
         // 균열을 따라 터짐: 균열 위의 적에게 추가 피해 (한 적은 한 번만)
         var hit = new HashSet<EnemyBase>();
-        float width = _skyCrackWidth * _player.RangeMultiplier;
+        float width = _skyCrackWidth * _player.RangeFor(SKILL.SPECIAL);
         foreach (var (line, end) in lines)
         {
             Vector2 dir = end - center;

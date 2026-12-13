@@ -220,7 +220,7 @@ public class RabbitSwordSkills : CharacterSkills
     public void DealSpecialHit(float rate)
     {
         float totalMultiplier = rate * (1f + Player.SpecialDamageBonus);
-        int damage = Mathf.RoundToInt(Player.DamageReturn() * totalMultiplier);
+        int damage = Mathf.RoundToInt(Player.DamageReturn(AttackType.Special) * totalMultiplier);
         bool hitAny = false; // 하나라도 맞았는지 (적중 사운드용)
 
         foreach (var enemy in FindObjectsByType<EnemyBase>(FindObjectsSortMode.None))

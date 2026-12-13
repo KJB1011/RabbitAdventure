@@ -14,7 +14,7 @@ using static Defines;
 /// 남은 총알은 스킬칸 옆 탄환 줄(UIAmmoBar)로 보여준다.
 /// 공격범위 증가(아티팩트)는 총잡이에게 연사속도 증가로 적용된다 (FireRateScale).
 ///
-/// 기본기 숙련도 강화 (SkillMasteryManager에서 골라서 ApplyUpgrade로 켠다)
+/// 기본기 강화 (SkillGemManager에서 같은 보석 3개를 박으면 ApplyUpgrade로 켠다)
 ///   확장 탄창 : 6발 → 10발, 재장전 2초 → 2.5초
 ///   탄 회수   : 치명타 확률 +10%, 치명타가 터지면 총알 1발이 돌아온다
 ///   유도탄    : 커서에 가장 가까운 적을 쫓아가는 빠른 유도탄으로 바뀜 (TrailRenderer 꼬리)
@@ -49,6 +49,8 @@ public class RabbitGunnerSkills : CharacterSkills
     [SerializeField] float _reloadTime = 2f;
     [SerializeField] float _damageRate = 1f;           // 100%
     [SerializeField] float _maxRange = 40f;            // 사실상 무제한 (화면 끝까지)
+    [Tooltip("기본기 에메랄드: 범위 보너스 1당 탄 반지름 (보석이 없으면 가는 선 판정)")]
+    [SerializeField] float _gemShotRadiusPerRange = 1.5f;
 
     [Header("특수기 (속사)")]
     [SerializeField] float _rapidInterval = 0.15f;
@@ -308,9 +310,15 @@ public class RabbitGunnerSkills : CharacterSkills
 
     // 총잡이에게 공격범위는 의미가 없으므로, 공격범위 증가(아티팩트)는 연사속도 증가로 바꿔 적용한다
     // (공격범위 +40% → 기본기 쿨타임·특수기 발사 간격 ÷1.4)
-    float FireRateScale => 1f / Mathf.Max(0.1f, Player.RangeMultiplier);
+    // 보석(에메랄드)은 특수기·필살기는 연사속도로, 기본기는 탄 크기로 적용된다 (BasicShotRadius)
+    float FireRateScale(SKILL skill) => 1f / Mathf.Max(0.1f, skill == SKILL.MAIN ? Player.RangeMultiplier : Player.RangeFor(skill));
+    float BasicShotRadius => Mathf.Max(0f, Player.GemRangeRate(SKILL.MAIN) - 1f) * _gemShotRadiusPerRange;
+    // 탄이 커진 만큼 궤적도 굵게
+    float BasicTracerScale => 1f + BasicShotRadius * 3f;
+    float AirstrikeRadius => _airstrikeRadius * Player.GemRangeRate(SKILL.SPECIAL);
+    float AirstrikeBlastRadius => _airstrikeBlastRadius * Player.GemRangeRate(SKILL.SPECIAL);
 
-    public override float BasicCooldownScale => (_isDual ? _dualCooldownScale : 1f) * FireRateScale;
+    public override float BasicCooldownScale => (_isDual ? _dualCooldownScale : 1f) * FireRateScale(SKILL.MAIN);
 
     // 차지샷 모으는 중·특수기 속사 중에도 총이 커서를 따라간다
     public override bool KeepAimingWhileAttacking => true;
@@ -334,6 +342,7 @@ public class RabbitGunnerSkills : CharacterSkills
         public bool forceCrit;     // 확정 치명타
         public bool incendiary;    // 맞으면 화상
         public AttackType type;    // 적중 알림 종류 (아티팩트용)
+        public float radius;       // 탄 반지름 (0이면 가는 선 판정)
     }
 
     // 한 발 쏠 때 소리 (개틀링은 짧고 가벼운 "드륵" 소리)
@@ -393,7 +402,9 @@ public class RabbitGunnerSkills : CharacterSkills
             forceCrit = quick,
             incendiary = incendiary,
             type = type,
+            radius = type == AttackType.Basic ? BasicShotRadius : 0f,
         };
+        float tracerScale = type == AttackType.Basic ? BasicTracerScale : 1f;
         // 기본기 강화(유도탄): 차지샷이 아닌 탄은 커서에 가장 가까운 적을 쫓아가는 빠른 유도탄
         if (_hasHomingShot && !charged)
         {
@@ -408,11 +419,11 @@ public class RabbitGunnerSkills : CharacterSkills
         Vector2 end = CastShot(muzzle, aim, _maxRange, shot);
 
         // 총알 궤적 + 총구 불꽃 + 소리 + 반동
-        if (charged) ShowTracer(muzzle, end, 2.5f, ChargedTracerColor, 2.5f); // 굵고 오래 남는 금빛
-        else if (quick) ShowTracer(muzzle, end, 1.8f, QuickDrawTracerColor, 1.3f); // 하얗고 굵게
-        else if (incendiary) ShowTracer(muzzle, end, 1.3f, IncendiaryTracerColor, 1f); // 주황
-        else if (_isGatling) ShowTracer(muzzle, end, 0.7f, GatlingTracerColor, 0.8f); // 가늘고 짧게 (많이 쏘므로)
-        else ShowTracer(muzzle, end, 1f, null, 1f);
+        if (charged) ShowTracer(muzzle, end, 2.5f * tracerScale, ChargedTracerColor, 2.5f); // 굵고 오래 남는 금빛
+        else if (quick) ShowTracer(muzzle, end, 1.8f * tracerScale, QuickDrawTracerColor, 1.3f); // 하얗고 굵게
+        else if (incendiary) ShowTracer(muzzle, end, 1.3f * tracerScale, IncendiaryTracerColor, 1f); // 주황
+        else if (_isGatling) ShowTracer(muzzle, end, 0.7f * tracerScale, GatlingTracerColor, 0.8f); // 가늘고 짧게 (많이 쏘므로)
+        else ShowTracer(muzzle, end, tracerScale, null, 1f);
 
         if (charged)
         {
@@ -436,7 +447,10 @@ public class RabbitGunnerSkills : CharacterSkills
         Vector2 end = muzzle + aim * range; // 아무것도 안 맞으면 사거리 끝까지
         var hitEnemies = new HashSet<EnemyBase>();
         var hitChests = new HashSet<ChestObject>();
-        foreach (var hit in Physics2D.RaycastAll(muzzle, aim, range))
+        var hits = shot.radius > 0f
+            ? Physics2D.CircleCastAll(muzzle, shot.radius, aim, range) // 굵은 탄 (기본기 에메랄드)
+            : Physics2D.RaycastAll(muzzle, aim, range);
+        foreach (var hit in hits)
         {
             // 적의 몸(EnemyHitbox)에 닿았을 때만 — 적의 공격 콜라이더나 총알은 무시
             if (hit.collider.TryGetComponent(out EnemyHitbox _))
@@ -466,7 +480,7 @@ public class RabbitGunnerSkills : CharacterSkills
             turnRate = _homingTurnRate,
             lifeTime = 1.5f,
             trailTime = 0.15f,
-            trailWidth = quick ? 0.14f : 0.09f,
+            trailWidth = (quick ? 0.14f : 0.09f) * BasicTracerScale,
             bodyColor = shot.incendiary ? new Color(1f, 0.55f, 0.3f) : new Color(0.8f, 0.95f, 1f),
             trailHead = shot.incendiary ? new Color(1f, 0.6f, 0.25f) : (quick ? Color.white : new Color(0.7f, 0.92f, 1f)),
             trailTail = shot.incendiary ? new Color(1f, 0.3f, 0.1f) : new Color(0.3f, 0.6f, 1f),
@@ -500,7 +514,7 @@ public class RabbitGunnerSkills : CharacterSkills
         bool tipCrit = Player.CheckCritRules(point);
         _currentHitPrecise = false;
 
-        int damage = Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn(shot.forceCrit || tipCrit, out bool isCrit) * shot.rate));
+        int damage = Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn(shot.type, shot.forceCrit || tipCrit, out bool isCrit) * shot.rate));
         enemy.DamageTaken(damage, shot.type);
         IngameManager.Instance.Flash(enemy.CharSprite, 0.05f);
         DamageTextManager.Instance.Show(damage, isCrit, enemy.transform.position);
@@ -548,7 +562,7 @@ public class RabbitGunnerSkills : CharacterSkills
             if (enemy == null || enemy.IsDead || !enemy.gameObject.activeInHierarchy) break;
             if (!_burnUntil.TryGetValue(enemy, out float until) || Time.time > until + 0.01f) break; // 시간이 다 됨
 
-            int damage = Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn() * tickRate));
+            int damage = Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn(AttackType.Dash) * tickRate));
             enemy.DamageTaken(damage, AttackType.Dash); // 소이탄은 회피기 강화
             DamageTextManager.Instance.Show(damage, false, enemy.transform.position);
 
@@ -583,7 +597,7 @@ public class RabbitGunnerSkills : CharacterSkills
             float t = _pelletCount > 1 ? (float)i / (_pelletCount - 1) : 0.5f;
             float angle = (baseAngle + Mathf.Lerp(-_pelletSpread * 0.5f, _pelletSpread * 0.5f, t)) * Mathf.Deg2Rad;
             Vector2 dir = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
-            Vector2 end = CastShot(muzzle, dir, _pelletRange, shot);
+            Vector2 end = CastShot(muzzle, dir, _pelletRange * Player.GemRangeRate(SKILL.SUB), shot);
             ShowTracer(muzzle, end, 0.8f, null, 1f, i == _pelletCount / 2); // 섬광은 가운데 한 번만
         }
         SoundManager.Instance.PlaySFXPitch("SFX/Gen_Gunshot", 0.6f);
@@ -624,13 +638,13 @@ public class RabbitGunnerSkills : CharacterSkills
         VFXManager.Instance.Play("ExplosionSmallVFX", pos);
         SoundManager.Instance.PlaySFX("SFX/AreaDamage", 0.7f);
         var hitEnemies = new HashSet<EnemyBase>();
-        foreach (var col in Physics2D.OverlapCircleAll(pos, _bombRadius))
+        foreach (var col in Physics2D.OverlapCircleAll(pos, _bombRadius * Player.GemRangeRate(SKILL.SUB)))
         {
             if (col.TryGetComponent(out EnemyHitbox _))
             {
                 var enemy = col.GetComponentInParent<EnemyBase>();
                 if (enemy == null || enemy.IsDead || !hitEnemies.Add(enemy)) continue;
-                int damage = Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn(out bool isCrit) * _bombDamageRate));
+                int damage = Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn(AttackType.Dash, out bool isCrit) * _bombDamageRate));
                 enemy.DamageTaken(damage, AttackType.Dash);
                 IngameManager.Instance.Flash(enemy.CharSprite, 0.08f);
                 DamageTextManager.Instance.Show(damage, isCrit, enemy.transform.position);
@@ -887,7 +901,7 @@ public class RabbitGunnerSkills : CharacterSkills
         _ => RapidRoutine(false),
     };
 
-    float RapidInterval => _rapidInterval * (_isDual ? _dualRapidScale : 1f) * FireRateScale;
+    float RapidInterval => _rapidInterval * (_isDual ? _dualRapidScale : 1f) * FireRateScale(SKILL.SUPER);
 
     PooledVFX _overdriveFx;
 
@@ -1043,7 +1057,7 @@ public class RabbitGunnerSkills : CharacterSkills
 
     // 바닥에 까는 범위 표시 그림 (반지름 _grenadeRadius에 맞춘 크기)
     SpriteRenderer MakeAreaSprite(string name, Sprite sprite, Vector2 pos, int sortingLayerId, int order, Color color)
-        => MakeAreaSprite(name, sprite, pos, sortingLayerId, order, color, _grenadeRadius);
+        => MakeAreaSprite(name, sprite, pos, sortingLayerId, order, color, _grenadeRadius * Player.GemRangeRate(SKILL.SUPER));
 
     // 바닥에 까는 범위 표시 그림 (반지름 radius에 맞춘 크기)
     SpriteRenderer MakeAreaSprite(string name, Sprite sprite, Vector2 pos, int sortingLayerId, int order, Color color, float radius)
@@ -1127,13 +1141,13 @@ public class RabbitGunnerSkills : CharacterSkills
 
         var hitEnemies = new HashSet<EnemyBase>();
         var hitChests = new HashSet<ChestObject>();
-        foreach (var col in Physics2D.OverlapCircleAll(to, _grenadeRadius))
+        foreach (var col in Physics2D.OverlapCircleAll(to, _grenadeRadius * Player.GemRangeRate(SKILL.SUPER)))
         {
             if (col.TryGetComponent(out EnemyHitbox _))
             {
                 var enemy = col.GetComponentInParent<EnemyBase>();
                 if (enemy == null || enemy.IsDead || !hitEnemies.Add(enemy)) continue;
-                int damage = Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn(out bool isCrit) * _grenadeDamageRate));
+                int damage = Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn(AttackType.Super, out bool isCrit) * _grenadeDamageRate));
                 enemy.DamageTaken(damage, AttackType.Super);
                 IngameManager.Instance.Flash(enemy.CharSprite, 0.1f);
                 DamageTextManager.Instance.Show(damage, isCrit, enemy.transform.position);
@@ -1247,7 +1261,7 @@ public class RabbitGunnerSkills : CharacterSkills
         // 커서 위치의 아주 좁은 범위만
         var hitEnemies = new HashSet<EnemyBase>();
         var hitChests = new HashSet<ChestObject>();
-        foreach (var col in Physics2D.OverlapCircleAll(point, _sniperRadius))
+        foreach (var col in Physics2D.OverlapCircleAll(point, _sniperRadius * Player.GemRangeRate(SKILL.SPECIAL)))
         {
             if (col.TryGetComponent(out EnemyHitbox _))
             {
@@ -1355,7 +1369,7 @@ public class RabbitGunnerSkills : CharacterSkills
         while (_gatlingFireTimer <= 0f)
         {
             Fire(false, free: true, spread: _gatlingSpread, rateScale: _gatlingDamageRate * SpecialMul, type: AttackType.Special);
-            _gatlingFireTimer += _gatlingInterval * FireRateScale;
+            _gatlingFireTimer += _gatlingInterval * FireRateScale(SKILL.SPECIAL);
         }
     }
 
@@ -1377,8 +1391,8 @@ public class RabbitGunnerSkills : CharacterSkills
     IEnumerator AirstrikeRoutine(Vector2 center)
     {
         int layer = _gun != null ? _gun.sortingLayerID : 0;
-        var ring = MakeAreaSprite("AirstrikeRing", Resources.Load<Sprite>("UI/GrenadeRing"), center, layer, 2, GrenadeAreaColor(0.9f), _airstrikeRadius);
-        var fill = MakeAreaSprite("AirstrikeFill", _circleSprite, center, layer, 1, GrenadeAreaColor(0.1f), _airstrikeRadius);
+        var ring = MakeAreaSprite("AirstrikeRing", Resources.Load<Sprite>("UI/GrenadeRing"), center, layer, 2, GrenadeAreaColor(0.9f), AirstrikeRadius);
+        var fill = MakeAreaSprite("AirstrikeFill", _circleSprite, center, layer, 1, GrenadeAreaColor(0.1f), AirstrikeRadius);
         if (ring != null) _specialTemp.Add(ring.gameObject);
         if (fill != null) _specialTemp.Add(fill.gameObject);
 
@@ -1393,7 +1407,7 @@ public class RabbitGunnerSkills : CharacterSkills
             if (t >= next)
             {
                 next += _airstrikeInterval;
-                Vector2 p = center + UnityEngine.Random.insideUnitCircle * (_airstrikeRadius - _airstrikeBlastRadius * 0.5f);
+                Vector2 p = center + UnityEngine.Random.insideUnitCircle * (AirstrikeRadius - AirstrikeBlastRadius * 0.5f);
                 _shellRoutines.Add(StartCoroutine(ShellRoutine(p, layer)));
             }
             yield return null;
@@ -1413,7 +1427,7 @@ public class RabbitGunnerSkills : CharacterSkills
     // 포탄 하나: 떨어질 자리에 그림자 → 위에서 빠르게 떨어져서 펑
     IEnumerator ShellRoutine(Vector2 p, int layer)
     {
-        var shadow = MakeAreaSprite("ShellShadow", _circleSprite, p, layer, 1, new Color(0.1f, 0.15f, 0.3f, 0.35f), _airstrikeBlastRadius * 0.5f);
+        var shadow = MakeAreaSprite("ShellShadow", _circleSprite, p, layer, 1, new Color(0.1f, 0.15f, 0.3f, 0.35f), AirstrikeBlastRadius * 0.5f);
         Vector3 shadowFull = shadow != null ? shadow.transform.localScale : Vector3.zero;
 
         var shell = new GameObject("Shell").AddComponent<SpriteRenderer>();
@@ -1444,13 +1458,13 @@ public class RabbitGunnerSkills : CharacterSkills
 
         var hitEnemies = new HashSet<EnemyBase>();
         var hitChests = new HashSet<ChestObject>();
-        foreach (var col in Physics2D.OverlapCircleAll(p, _airstrikeBlastRadius))
+        foreach (var col in Physics2D.OverlapCircleAll(p, AirstrikeBlastRadius))
         {
             if (col.TryGetComponent(out EnemyHitbox _))
             {
                 var enemy = col.GetComponentInParent<EnemyBase>();
                 if (enemy == null || enemy.IsDead || !hitEnemies.Add(enemy)) continue;
-                int damage = Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn(out bool isCrit) * _airstrikeDamageRate * SpecialMul));
+                int damage = Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn(AttackType.Special, out bool isCrit) * _airstrikeDamageRate * SpecialMul));
                 enemy.DamageTaken(damage, AttackType.Special);
                 IngameManager.Instance.Flash(enemy.CharSprite, 0.05f);
                 DamageTextManager.Instance.Show(damage, isCrit, enemy.transform.position);

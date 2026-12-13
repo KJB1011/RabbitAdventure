@@ -146,7 +146,7 @@ public class PlayerController : MonoBehaviour
     float _attackEmpowerRate = 1f;        // 지금 하는 공격에 곱하는 배율 (도약의 일격으로 강화된 공격이면 1.3)
     float _basicHitRate = 1f;             // 기본기 한 타의 데미지 배율 (PlayerAttack이 타마다 바꾼다. 3연타 1·2타 = 0.5 등)
 
-    public event System.Action<SKILL> OnSkillUsed;                    // 스킬을 사용한 순간 (숙련도용)
+    public event System.Action<SKILL> OnSkillUsed;                    // 스킬을 사용한 순간 (아티팩트용)
     public event System.Action OnDashStarted;
     public event System.Action OnDashEnded;                          // 대쉬 이동이 끝난 순간 (도착 지점에서)
     public event System.Action<EnemyBase, AttackType> OnAttackHit;   // 맞은 적 + 공격 종류
@@ -167,13 +167,34 @@ public class PlayerController : MonoBehaviour
     public float RangeMultiplier => _rangeMultiplier;
 
     public float RangeMul => _rangeMultiplier;
-    public float MainSkillCooldownRatio => _mainSkillCooldownDuration <= 0 ? 0 : Mathf.Clamp01(_mainSkillCooldown / _mainSkillCooldownDuration);
+
+    // ── 스킬 보석 (SkillGemManager) ──────────────────────────
+    static SkillGemManager Gems => SkillGemManager.Instance;
+    bool HasGems => Gems != null; // 보석은 플레이어마다 따로 (SkillGemManager가 플레이어별로 저장)
+    float GemSpeed(SKILL skill) => HasGems ? Gems.SpeedBonus(this, skill) : 0f;
+
+    /// <summary>이 플레이어의 캐릭터 (CharacterSO.characterId, 플레이어를 만들 때 정한다). 캐릭터별 보석 강화를 고를 때 쓴다</summary>
+    public string CharacterId { get; set; }
+
+    // 사파이어: 기본기는 공격 속도, 나머지는 쿨타임 감소
+    float MainCdDuration => _mainSkillCooldownDuration / (1f + GemSpeed(SKILL.MAIN));
+    float SubCdDuration => _subSkillCooldownDuration * (1f - GemSpeed(SKILL.SUB));
+    float SuperCdDuration => _superSkillCooldownDuration * (1f - GemSpeed(SKILL.SUPER));
+    float SpecialCdDuration => _specialSkillCooldownDuration * (1f - GemSpeed(SKILL.SPECIAL));
+
+    /// <summary>사파이어: 이 스킬의 마나·자원 소모 배율 (1 = 그대로)</summary>
+    public float GemCostRate(SKILL skill) => 1f - GemSpeed(skill);
+    /// <summary>에메랄드: 이 스킬의 범위 배율 (1 = 그대로). 캐릭터 범위 스탯과 따로 곱한다</summary>
+    public float GemRangeRate(SKILL skill) => 1f + (HasGems ? Gems.RangeBonus(this, skill) : 0f);
+    /// <summary>캐릭터 범위 스탯 × 에메랄드 (그 스킬의 범위 배율)</summary>
+    public float RangeFor(SKILL skill) => _rangeMultiplier * GemRangeRate(skill);
+    public float MainSkillCooldownRatio => MainCdDuration <= 0 ? 0 : Mathf.Clamp01(_mainSkillCooldown / MainCdDuration);
     // 회피기는 충전이 하나라도 남아 있으면 "사용 가능"으로 보여준다
-    public float SubSkillCooldownRatio => _dashCharges > 0 || _subSkillCooldownDuration <= 0 ? 0 : Mathf.Clamp01(_subSkillCooldown / _subSkillCooldownDuration);
-    public float SuperSkillCooldownRatio => _superSkillCooldownDuration <= 0 ? 0 : Mathf.Clamp01(_superSkillCooldown / _superSkillCooldownDuration);
+    public float SubSkillCooldownRatio => _dashCharges > 0 || SubCdDuration <= 0 ? 0 : Mathf.Clamp01(_subSkillCooldown / SubCdDuration);
+    public float SuperSkillCooldownRatio => SuperCdDuration <= 0 ? 0 : Mathf.Clamp01(_superSkillCooldown / SuperCdDuration);
     // 필살기가 게이지 충전식이면(검사 투지 충전) 쿨타임 대신 게이지가 덜 찬 만큼 가린다
     public float SpecialSkillCooldownRatio => _skills != null && _skills.UsesSpecialGauge ? _skills.SpecialGaugeShadow
-        : _specialSkillCooldownDuration <= 0 ? 0 : Mathf.Clamp01(_specialSkillCooldown / _specialSkillCooldownDuration);
+        : SpecialCdDuration <= 0 ? 0 : Mathf.Clamp01(_specialSkillCooldown / SpecialCdDuration);
 
     // 남은 쿨타임 (초, 0 이상)
     public float MainSkillCooldownLeft => Mathf.Max(0f, _mainSkillCooldown);
@@ -302,7 +323,7 @@ public class PlayerController : MonoBehaviour
             if (_subSkillCooldown <= 0)
             {
                 _dashCharges = Mathf.Min(_dashCharges + 1, _maxDashCharges);
-                _subSkillCooldown = _dashCharges < _maxDashCharges ? _subSkillCooldown + _subSkillCooldownDuration : 0f;
+                _subSkillCooldown = _dashCharges < _maxDashCharges ? _subSkillCooldown + SubCdDuration : 0f;
             }
             _uiPlayerSkill.SetCoolDown(Defines.SKILL.SUB, SubSkillCooldownRatio);
         }
@@ -371,7 +392,7 @@ public class PlayerController : MonoBehaviour
         if (_isAttack) return;
         if (!_skills.CanUseBasic) return; // 총잡이: 총알이 없거나 재장전 중
 
-        _mainSkillCooldown = _mainSkillCooldownDuration * _skills.BasicCooldownScale;
+        _mainSkillCooldown = MainCdDuration * _skills.BasicCooldownScale;
         _isAttack = true;
         BeginEmpoweredAttack();
         _skills.StartBasic(EndAttack);
@@ -389,7 +410,7 @@ public class PlayerController : MonoBehaviour
 
         _dashCharges--;
         if (_subSkillCooldown <= 0) // 충전 중이 아니었다면 충전 시작
-            _subSkillCooldown = _subSkillCooldownDuration;
+            _subSkillCooldown = SubCdDuration;
         _uiPlayerSkill.SetCoolDown(SKILL.SUB, SubSkillCooldownRatio);
 
         StartCoroutine(DashRoutine());
@@ -404,7 +425,7 @@ public class PlayerController : MonoBehaviour
         if (_isAttack) return;
         if (!_skills.CanUseSuper) return;
 
-        _superSkillCooldown = _superSkillCooldownDuration;
+        _superSkillCooldown = SuperCdDuration;
         StartCoroutine(_skills.SuperRoutine()); // 캐릭터별 특수기 (강화가 있으면 그 안에서 강화 동작)
         OnSkillUsed?.Invoke(SKILL.SUPER);
     }
@@ -423,7 +444,7 @@ public class PlayerController : MonoBehaviour
         }
         else
         {
-            _specialSkillCooldown = _specialSkillCooldownDuration;
+            _specialSkillCooldown = SpecialCdDuration;
         }
 
         StartCoroutine(_skills.SpecialRoutine()); // 캐릭터별 필살기
@@ -594,18 +615,26 @@ public class PlayerController : MonoBehaviour
     }
 
     // ── 데미지 계산 ──────────────────────────────────────────
+    // 공격 종류(AttackType)를 넘기면 그 스킬에 박힌 보석(루비·다이아)이 붙는다. 없으면 보석 없이 (아티팩트 등)
     public int DamageReturn()
     {
         return DamageReturn(out _);
     }
-    public int DamageReturn(out bool isCrit) => CalcDamage(false, out isCrit);
+    public int DamageReturn(out bool isCrit) => CalcDamage(false, -1, out isCrit);
     /// <summary>forceCrit이면 확정 치명타 (총잡이 퀵 드로우)</summary>
-    public int DamageReturn(bool forceCrit, out bool isCrit) => CalcDamage(forceCrit, out isCrit);
+    public int DamageReturn(bool forceCrit, out bool isCrit) => CalcDamage(forceCrit, -1, out isCrit);
+
+    public int DamageReturn(AttackType type) => CalcDamage(false, (int)ToSkill(type), out _);
+    public int DamageReturn(AttackType type, out bool isCrit) => CalcDamage(false, (int)ToSkill(type), out isCrit);
+    public int DamageReturn(AttackType type, bool forceCrit, out bool isCrit) => CalcDamage(forceCrit, (int)ToSkill(type), out isCrit);
 
     /// <summary>
     /// 맞은 위치를 아는 공격용 (EnemyHitbox). 확정 치명타 조건(칼끝 일격 등)에 맞으면 무조건 치명타
     /// </summary>
-    public int DamageReturn(Vector2 hitPoint, out bool isCrit)
+    public int DamageReturn(Vector2 hitPoint, out bool isCrit) => DamageReturn(hitPoint, -1, out isCrit);
+    public int DamageReturn(AttackType type, Vector2 hitPoint, out bool isCrit) => DamageReturn(hitPoint, (int)ToSkill(type), out isCrit);
+
+    int DamageReturn(Vector2 hitPoint, int skill, out bool isCrit)
     {
         bool forceCrit = CheckCritRules(hitPoint);
 
@@ -615,7 +644,7 @@ public class PlayerController : MonoBehaviour
             VFXManager.Instance.Play("LightHitVFX", hitPoint);
             SoundManager.Instance.PlaySFXPitch("SFX/Gen_TipPing", 1f, 0.7f);
         }
-        return CalcDamage(forceCrit, out isCrit);
+        return CalcDamage(forceCrit, skill, out isCrit);
     }
 
     /// <summary>확정 치명타 조건(칼끝 일격 등) 중 하나라도 맞는지만 확인 (이펙트 없음, 총잡이가 직접 판정할 때)</summary>
@@ -626,12 +655,22 @@ public class PlayerController : MonoBehaviour
         return false;
     }
 
-    int CalcDamage(bool forceCrit, out bool isCrit)
+    // skill: 보석을 적용할 스킬 (-1이면 보석 없음)
+    int CalcDamage(bool forceCrit, int skill, out bool isCrit)
     {
+        float gemDamage = 0f, gemCritRate = 0f, gemCritDamage = 0f;
+        if (skill >= 0 && HasGems)
+        {
+            var s = (SKILL)skill;
+            gemDamage = Gems.DamageBonus(this, s);
+            gemCritRate = Gems.CritRateBonus(this, s);
+            gemCritDamage = Gems.CritDamageBonus(this, s);
+        }
+
         float base_ = Random.Range(_atk * 0.9f, _atk * 1.1f);
-        isCrit = forceCrit || Random.Range(0, 100f) < _critRate;
-        float damage = isCrit ? base_ * _critDamageRate : base_;
-        damage *= (1f + _atkMultiplierBonus);
+        isCrit = forceCrit || Random.Range(0, 100f) < _critRate + gemCritRate;
+        float damage = isCrit ? base_ * (_critDamageRate + gemCritDamage) : base_;
+        damage *= (1f + _atkMultiplierBonus + gemDamage);
         return (int)(damage * _damageMultiplier * _attackEmpowerRate * _basicHitRate);
     }
 
@@ -715,7 +754,7 @@ public class PlayerController : MonoBehaviour
 
     // ── 스킬 강화 (숙련도) ──────────────────────────────────
     /// <summary>
-    /// SkillMasteryManager에서 고른 강화를 켠다. 실제 동작은 캐릭터별 CharacterSkills가 처리
+    /// SkillGemManager에서 붙은 강화를 켠다 (같은 보석 3개). 실제 동작은 캐릭터별 CharacterSkills가 처리
     /// (토끼 검사: RabbitSwordSkills → RabbitSwordUpgrades, 토끼 총잡이: RabbitGunnerSkills)
     /// </summary>
     public void ApplySkillUpgrade(SkillUpgradeType type)
@@ -803,7 +842,7 @@ public class PlayerController : MonoBehaviour
     /// <summary>기본기 쿨타임을 지금부터 다시 시작 (차징 후 발사하는 기본기: 쏜 순간부터 쿨타임이 돌게)</summary>
     public void RestartMainCooldown()
     {
-        _mainSkillCooldown = _mainSkillCooldownDuration * _skills.BasicCooldownScale;
+        _mainSkillCooldown = MainCdDuration * _skills.BasicCooldownScale;
         RefreshSkillUI(SKILL.MAIN);
     }
 
@@ -831,7 +870,7 @@ public class PlayerController : MonoBehaviour
         _dashCharges = Mathf.Min(_dashCharges + 1, _maxDashCharges);
         // 이미 가득 찼는데 쿨타임이 돌고 있었다면 멈추고, 덜 찼는데 멈춰 있었다면 충전 시작
         if (_dashCharges >= _maxDashCharges) _subSkillCooldown = 0f;
-        else if (_subSkillCooldown <= 0f) _subSkillCooldown = _subSkillCooldownDuration;
+        else if (_subSkillCooldown <= 0f) _subSkillCooldown = SubCdDuration;
         RefreshSkillUI(SKILL.SUB);
     }
 
@@ -855,14 +894,14 @@ public class PlayerController : MonoBehaviour
     /// <summary>특수기 쿨타임을 전체 길이의 ratio만큼 늘린다 (받아치기 실패)</summary>
     public void ExtendSuperCooldown(float ratio)
     {
-        _superSkillCooldown += _superSkillCooldownDuration * ratio;
+        _superSkillCooldown += SuperCdDuration * ratio;
         RefreshSkillUI(SKILL.SUPER);
     }
 
     /// <summary>특수기 쿨타임을 전체 길이의 ratio만큼 돌려받는다 (받아치기 성공)</summary>
     public void RefundSuperCooldown(float ratio)
     {
-        _superSkillCooldown = Mathf.Max(0f, _superSkillCooldown - _superSkillCooldownDuration * ratio);
+        _superSkillCooldown = Mathf.Max(0f, _superSkillCooldown - SuperCdDuration * ratio);
         RefreshSkillUI(SKILL.SUPER);
     }
 
@@ -925,7 +964,7 @@ public class PlayerController : MonoBehaviour
         OnDashStarted?.Invoke();
 
         // 캐릭터별 배율 (검사 질풍베기: 더 빠르고 조금 더 멀리 / 방패 돌진: 짧고 빠르게)
-        float maxDistance = _dashDistance * _skills.DashDistanceRate;
+        float maxDistance = _dashDistance * _skills.DashDistanceRate * GemRangeRate(SKILL.SUB);
         float duration = _dashDuration * _skills.DashDurationRate;
 
         Vector2 startPos = transform.position;

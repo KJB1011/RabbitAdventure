@@ -14,6 +14,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::SkillUpgradeSO
   skill: 0
   type: 33
+  gem: 2
   upgradeName: "\uB9C8\uB098 \uD761\uC218"
   description: "\uAE30\uBCF8\uAE30\uAC00 \uC801\uC744 \uB9DE\uD788\uBA74\n\uB9DE\uD78C \uC801 \uD55C \uB9C8\uB9AC\uB2F9 \uB9C8\uB098 +4"
   icon: {fileID: 21300000, guid: 89b0ef241bd94756916f71c49a8a1e3d, type: 3}

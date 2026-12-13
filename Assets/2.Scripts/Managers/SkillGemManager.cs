@@ -1,0 +1,343 @@
+﻿using System;
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using static Defines;
+
+/// <summary>
+/// 스킬 보석을 관리한다 (숙련도 시스템을 대신한다). 보석은 플레이어마다 따로 가진다.
+/// - 스킬(기본기·회피기·특수기·필살기)마다 보석을 최대 3개 박을 수 있다. 한 스킬에는 한 종류만 쌓인다.
+/// - 박은 보석 수만큼 그 스킬의 스탯이 오른다 (합연산).
+///     루비 = 피해 / 사파이어 = 쿨타임·마나 감소 (기본기는 공격 속도) / 에메랄드 = 범위 (총잡이 기본기는 탄 크기) / 다이아 = 치명타 확률·피해
+/// - 같은 보석이 3개가 되면 그 보석에 정해진 강화가 붙는다 (강화 데이터 SkillUpgradeSO.gem).
+/// - 다른 보석을 박으면 확인 뒤 기존 보석(과 강화)이 사라지고 새 보석으로 바뀐다.
+/// - 스테이지가 끝나면 플레이어마다 하나씩 받고 (고른 뒤 바로 박는다), 상점에서 각자 살 수 있다.
+/// </summary>
+public class SkillGemManager : MonoBehaviour
+{
+    public static SkillGemManager Instance { get; private set; }
+
+    [Serializable]
+    public class Track
+    {
+        [Tooltip("이 트랙을 쓰는 캐릭터 (CharacterSO.characterId). 비워 두면 토끼 검사(rabbit_sword)")]
+        public string characterId;
+        public SKILL skill;
+        [Tooltip("이 스킬의 강화들 (보석마다 하나, 강화 데이터의 gem으로 구분)")]
+        public SkillUpgradeSO[] upgrades;
+    }
+
+    // 스킬 하나에 박힌 보석
+    class Socket
+    {
+        public GemType gem;
+        public int count;
+        public SkillUpgradeSO upgrade; // 3개가 되어 붙은 강화 (없으면 null)
+    }
+
+    [Tooltip("캐릭터·스킬별 강화 목록")]
+    [SerializeField] Track[] _tracks;
+
+    [Header("보석")]
+    [SerializeField] int _maxGems = 3;
+    [Tooltip("순서: 루비, 사파이어, 에메랄드, 다이아")]
+    [SerializeField] Sprite[] _gemIcons = new Sprite[4];
+
+    [Header("보석 하나당 스탯 (합연산)")]
+    [Tooltip("루비: 피해 증가 (비율)")]
+    [SerializeField] float _rubyDamage = 0.08f;
+    [Tooltip("사파이어: 쿨타임·마나 감소 / 기본기 공격 속도 증가 (비율)")]
+    [SerializeField] float _sapphireSpeed = 0.08f;
+    [Tooltip("에메랄드: 범위 증가 (비율)")]
+    [SerializeField] float _emeraldRange = 0.1f;
+    [Tooltip("다이아: 치명타 확률 증가 (%p)")]
+    [SerializeField] float _diamondCritRate = 5f;
+    [Tooltip("다이아: 치명타 피해 배율 증가")]
+    [SerializeField] float _diamondCritDamage = 0.1f;
+
+    /// <summary>누군가의 보석이 바뀌었을 때 (UI 갱신용, 바뀐 플레이어)</summary>
+    public event Action<PlayerController> OnGemsChanged;
+
+    // 플레이어마다 스킬 4개의 보석
+    readonly Dictionary<PlayerController, Socket[]> _byPlayer = new();
+    PlayerController _localPlayer; // 이 화면의 플레이어 (캐릭터를 바꾸면 새 오브젝트로 보석을 옮긴다)
+
+    public int MaxGems => _maxGems;
+
+    void Awake()
+    {
+        if (Instance != null && Instance != this)
+        {
+            Destroy(gameObject);
+            return;
+        }
+        Instance = this;
+    }
+
+    void OnDestroy()
+    {
+        if (Instance == this) Instance = null;
+    }
+
+    // 이 플레이어의 보석 (없으면 만든다). player가 null이면 빈 칸 (읽기 전용으로만 쓴다)
+    Socket[] Sockets(PlayerController player)
+    {
+        if (player == null) return NewSockets();
+        if (!_byPlayer.TryGetValue(player, out var sockets))
+        {
+            sockets = NewSockets();
+            _byPlayer[player] = sockets;
+        }
+        return sockets;
+    }
+
+    static Socket[] NewSockets() => new[] { new Socket(), new Socket(), new Socket(), new Socket() };
+
+    /// <summary>
+    /// 이 화면의 플레이어가 바뀌었을 때 (게임 시작, 연습방에서 캐릭터 교체).
+    /// 예전 플레이어의 보석을 새 플레이어로 옮기고, 붙어 있던 강화는 새 캐릭터 것으로 다시 붙인다
+    /// (그 캐릭터에 없는 강화면 보석만 남는다).
+    /// </summary>
+    public void SetPlayer(PlayerController player)
+    {
+        if (_localPlayer != null && _localPlayer != player && _byPlayer.TryGetValue(_localPlayer, out var old))
+        {
+            _byPlayer.Remove(_localPlayer);
+            if (player != null) _byPlayer[player] = old;
+        }
+        _localPlayer = player;
+        CleanupDestroyed();
+
+        if (player != null)
+        {
+            var sockets = Sockets(player);
+            for (int i = 0; i < sockets.Length; i++)
+            {
+                var s = sockets[i];
+                s.upgrade = null;
+                if (s.count >= _maxGems) ApplyUpgrade(player, (SKILL)i, s);
+            }
+        }
+        OnGemsChanged?.Invoke(player);
+    }
+
+    // 사라진 플레이어의 보석은 지운다
+    void CleanupDestroyed()
+    {
+        List<PlayerController> dead = null;
+        foreach (var key in _byPlayer.Keys)
+            if (key == null) (dead ??= new List<PlayerController>()).Add(key);
+        if (dead != null) foreach (var key in dead) _byPlayer.Remove(key);
+    }
+
+    // ── 조회 ─────────────────────────────────────────────────
+
+    public GemType GetGem(PlayerController player, SKILL skill) => Sockets(player)[(int)skill].gem;
+    public int GetCount(PlayerController player, SKILL skill) => Sockets(player)[(int)skill].count;
+
+    /// <summary>이 스킬에 붙은 강화 (없으면 null)</summary>
+    public SkillUpgradeSO GetChosen(PlayerController player, SKILL skill) => Sockets(player)[(int)skill].upgrade;
+
+    /// <summary>이 플레이어가 이 스킬에 이 보석을 3개 박으면 붙는 강화 (그 플레이어의 캐릭터 기준, 없으면 null)</summary>
+    public SkillUpgradeSO GetUpgradeFor(PlayerController player, SKILL skill, GemType gem)
+    {
+        var track = GetTrack(player, skill);
+        if (track?.upgrades == null) return null;
+        foreach (var up in track.upgrades)
+            if (up != null && up.gem == gem) return up;
+        return null;
+    }
+
+    /// <summary>이 보석을 더 박을 수 있는지 (같은 보석으로 가득 찼으면 false, 다른 보석이면 교체라서 true)</summary>
+    public bool CanSocket(PlayerController player, SKILL skill, GemType gem)
+    {
+        var s = Sockets(player)[(int)skill];
+        return gem != GemType.None && !(s.gem == gem && s.count >= _maxGems);
+    }
+
+    /// <summary>이 보석을 박으면 기존 보석이 사라지는지</summary>
+    public bool WillReplace(PlayerController player, SKILL skill, GemType gem)
+    {
+        var s = Sockets(player)[(int)skill];
+        return s.count > 0 && s.gem != gem;
+    }
+
+    // ── 박기 ─────────────────────────────────────────────────
+
+    /// <summary>보석을 하나 박는다. 다른 보석이 있었으면 그 보석과 강화를 없애고 바꾼다. 박았으면 true</summary>
+    public bool AddGem(PlayerController player, SKILL skill, GemType gem)
+    {
+        if (player == null || !CanSocket(player, skill, gem)) return false;
+        var s = Sockets(player)[(int)skill];
+
+        if (s.gem != gem)
+        {
+            RemoveUpgrade(player, s);
+            s.gem = gem;
+            s.count = 0;
+        }
+        s.count++;
+
+        if (s.count >= _maxGems && s.upgrade == null)
+        {
+            ApplyUpgrade(player, skill, s);
+            if (s.upgrade != null && FloatingTextManager.Instance != null)
+                FloatingTextManager.Instance.ShowItemEffect($"{SkillName(skill)} 강화: {s.upgrade.upgradeName}!", GemColor(gem), player.transform.position);
+        }
+
+        Debug.Log($"[SkillGem] {player.name} {SkillName(skill)} ← {GemName(gem)} ({s.count}/{_maxGems})");
+        OnGemsChanged?.Invoke(player);
+        return true;
+    }
+
+    void ApplyUpgrade(PlayerController player, SKILL skill, Socket s)
+    {
+        var up = GetUpgradeFor(player, skill, s.gem);
+        if (up == null)
+        {
+            Debug.LogWarning($"[SkillGem] {SkillName(skill)}에 {GemName(s.gem)} 강화가 연결되지 않았습니다.");
+            return;
+        }
+        s.upgrade = up;
+        player.ApplySkillUpgrade(up.type);
+    }
+
+    void RemoveUpgrade(PlayerController player, Socket s)
+    {
+        if (s.upgrade != null && player != null) player.RemoveSkillUpgrade(s.upgrade.type);
+        s.upgrade = null;
+    }
+
+    // ── 스탯 (PlayerController·스킬이 물어본다) ───────────────
+
+    float Count(PlayerController player, SKILL skill, GemType gem)
+    {
+        if (player == null || !_byPlayer.TryGetValue(player, out var sockets)) return 0; // 매 타격마다 불리므로 새로 만들지 않는다
+        var s = sockets[(int)skill];
+        return s.gem == gem ? s.count : 0;
+    }
+
+    /// <summary>피해 보너스 (비율)</summary>
+    public float DamageBonus(PlayerController player, SKILL skill) => Count(player, skill, GemType.Ruby) * _rubyDamage;
+    /// <summary>쿨타임·마나 감소 / 기본기 공격 속도 보너스 (비율)</summary>
+    public float SpeedBonus(PlayerController player, SKILL skill) => Count(player, skill, GemType.Sapphire) * _sapphireSpeed;
+    /// <summary>범위 보너스 (비율)</summary>
+    public float RangeBonus(PlayerController player, SKILL skill) => Count(player, skill, GemType.Emerald) * _emeraldRange;
+    /// <summary>치명타 확률 보너스 (%p)</summary>
+    public float CritRateBonus(PlayerController player, SKILL skill) => Count(player, skill, GemType.Diamond) * _diamondCritRate;
+    /// <summary>치명타 피해 배율 보너스</summary>
+    public float CritDamageBonus(PlayerController player, SKILL skill) => Count(player, skill, GemType.Diamond) * _diamondCritDamage;
+
+    /// <summary>보석 count개의 스탯 설명 (예: "피해 +16%"). 총잡이 기본기의 에메랄드는 탄 크기</summary>
+    public string StatText(PlayerController player, SKILL skill, GemType gem, int count)
+    {
+        switch (gem)
+        {
+            case GemType.Ruby: return $"피해 +{Pct(_rubyDamage * count)}%";
+            case GemType.Sapphire:
+                return skill == SKILL.MAIN ? $"공격 속도 +{Pct(_sapphireSpeed * count)}%" : $"쿨타임·마나 -{Pct(_sapphireSpeed * count)}%";
+            case GemType.Emerald:
+                return skill == SKILL.MAIN && CharacterIdOf(player) == GunnerId
+                    ? $"탄 크기 +{Pct(_emeraldRange * count)}%" : $"범위 +{Pct(_emeraldRange * count)}%";
+            case GemType.Diamond: return $"치명타 확률 +{_diamondCritRate * count:0.#}%, 치명타 피해 +{Pct(_diamondCritDamage * count)}%";
+            default: return "";
+        }
+    }
+
+    static string Pct(float v) => Mathf.RoundToInt(v * 100f).ToString();
+
+    // ── 보석 얻기 ─────────────────────────────────────────────
+
+    /// <summary>
+    /// 스테이지 보상: 플레이어마다 보석을 하나씩 골라 자기 스킬에 박는다 (한 명씩 차례로).
+    /// 모두 박을 때까지 끝나지 않는다
+    /// </summary>
+    public IEnumerator StageRewardRoutine()
+    {
+        var players = new List<PlayerController>(PlayerController.All);
+        bool many = players.Count > 1;
+        foreach (var player in players)
+        {
+            if (player == null) continue;
+            bool done = false;
+            string who = many ? $"{player.name}: " : "";
+            UIGemSocket.Open(player, GemType.None, $"{who}스테이지 보상: 보석을 하나 골라 스킬에 박으세요", false, _ => done = true);
+            yield return new WaitUntil(() => done);
+        }
+    }
+
+    /// <summary>정해진 보석을 이 플레이어의 스킬에 박는 창을 연다 (상점). onDone(true) = 박음, false = 취소</summary>
+    public void OpenSocket(PlayerController player, GemType gem, Action<bool> onDone)
+    {
+        UIGemSocket.Open(player, gem, $"{GemName(gem)}을(를) 박을 스킬을 고르세요", true, onDone);
+    }
+
+    // ── 이름·색·아이콘 ───────────────────────────────────────
+
+    public Sprite GemIcon(GemType gem)
+    {
+        int i = (int)gem - 1;
+        return _gemIcons != null && i >= 0 && i < _gemIcons.Length ? _gemIcons[i] : null;
+    }
+
+    public static string GemName(GemType gem) => gem switch
+    {
+        GemType.Ruby => "루비",
+        GemType.Sapphire => "사파이어",
+        GemType.Emerald => "에메랄드",
+        GemType.Diamond => "다이아",
+        _ => "",
+    };
+
+    public static Color GemColor(GemType gem) => gem switch
+    {
+        GemType.Ruby => new Color(1f, 0.35f, 0.4f),
+        GemType.Sapphire => new Color(0.35f, 0.6f, 1f),
+        GemType.Emerald => new Color(0.35f, 0.9f, 0.5f),
+        GemType.Diamond => new Color(0.85f, 0.95f, 1f),
+        _ => Color.white,
+    };
+
+    /// <summary>보석의 한 줄 설명 (보상·상점용)</summary>
+    public static string GemSummary(GemType gem) => gem switch
+    {
+        GemType.Ruby => "피해 증가",
+        GemType.Sapphire => "공격 속도 / 쿨타임·마나 감소",
+        GemType.Emerald => "범위 증가",
+        GemType.Diamond => "치명타 확률·치명타 피해 증가",
+        _ => "",
+    };
+
+    public static string SkillName(SKILL skill) => skill switch
+    {
+        SKILL.MAIN => "기본기",
+        SKILL.SUB => "회피기",
+        SKILL.SUPER => "특수기",
+        SKILL.SPECIAL => "필살기",
+        _ => skill.ToString()
+    };
+
+    const string DefaultCharacterId = "rabbit_sword";
+    const string GunnerId = "rabbit_gunner";
+
+    // 그 플레이어 캐릭터의 그 스킬 트랙
+    Track GetTrack(PlayerController player, SKILL skill)
+    {
+        if (_tracks == null) return null;
+        string current = CharacterIdOf(player);
+        foreach (var track in _tracks)
+        {
+            string id = string.IsNullOrEmpty(track.characterId) ? DefaultCharacterId : track.characterId;
+            if (track.skill == skill && id == current) return track;
+        }
+        return null;
+    }
+
+    // 플레이어의 캐릭터 (모르면 이 화면에서 고른 캐릭터)
+    static string CharacterIdOf(PlayerController player)
+    {
+        if (player != null && !string.IsNullOrEmpty(player.CharacterId)) return player.CharacterId;
+        var c = IngameManager.Instance != null ? IngameManager.Instance.CurrentCharacter : null;
+        return c != null && !string.IsNullOrEmpty(c.characterId) ? c.characterId : DefaultCharacterId;
+    }
+}
