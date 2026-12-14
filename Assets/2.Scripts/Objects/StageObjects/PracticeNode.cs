@@ -12,7 +12,7 @@ using UnityEngine;
 public class PracticeNode : NodeBase
 {
     [Tooltip("연습방 허수아비들 (위·아래 두 개)")]
-    [SerializeField] TrainingDummy[] _dummies = new TrainingDummy[0];
+    [SerializeField] EnemyTrainingDummy[] _dummies = new EnemyTrainingDummy[0];
     [SerializeField] ExitPortal _startPortal;       // 오른쪽 (IngameManager의 출구 포털과 같은 것을 써도 된다)
     [SerializeField] ExitPortal _characterPortal;   // 왼쪽
     [SerializeField] UICharacterSelect _characterSelect;

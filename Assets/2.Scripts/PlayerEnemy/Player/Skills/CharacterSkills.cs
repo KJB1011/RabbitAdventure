@@ -6,9 +6,10 @@ using static Defines;
 /// <summary>
 /// 캐릭터마다 다른 스킬(기본기·특수기·필살기)과 숙련도 강화의 공통 틀.
 /// 플레이어 프리팹에 PlayerController와 함께 붙이고, 캐릭터별로 이 클래스를 상속해서 만든다.
-///   - RabbitSwordSkills  : 토끼 검사 (강화 동작은 같은 오브젝트의 RabbitSwordUpgrades)
-///   - RabbitGunnerSkills : 토끼 총잡이 (강화 동작도 이 클래스 안에)
+///   - RabbitSwordSkills  : 토끼 검사
+///   - RabbitGunnerSkills : 토끼 총잡이
 ///   - RabbitMageSkills   : 토끼 마법사 (마나로 스킬을 쓴다)
+/// 캐릭터마다 스킬과 강화 동작을 한 클래스에 둔다 (필드는 "X" / "X 강화: 이름" 헤더, 코드는 같은 이름의 구역).
 ///
 /// PlayerController가 맡는 것 : 이동, HP, 쿨타임, 입력, 회피기(구르기)의 공통 동작, 무적, 쓰러짐
 /// 이 클래스가 맡는 것        : 기본기·특수기·필살기를 "어떻게" 쓰는지 + 회피기·피격·적중 때 캐릭터별로 덧붙는 효과

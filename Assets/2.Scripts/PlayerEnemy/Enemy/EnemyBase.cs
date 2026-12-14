@@ -8,15 +8,15 @@ using System.Collections;
 /// </summary>
 public abstract class EnemyBase : MonoBehaviour
 {
-    public int _totalHp = 100;
+    public int _totalHp = 1000;
     public int _nowHp;
     public float hpRate => (float)_nowHp / _totalHp;
 
     public event Action OnDied;
 
     [Header("처치 보상")]
-    [SerializeField] int _goldRewardMin = 5;   // 처치 시 골드 (최소~최대, 최대값 포함)
-    [SerializeField] int _goldRewardMax = 7;
+    [SerializeField] int _goldRewardMin = 4;   // 처치 시 골드 (최소~최대, 최대값 포함)
+    [SerializeField] int _goldRewardMax = 6;
 
     [Header("등장 연출")]
     [SerializeField] protected float _entranceDuration = 1.2f;
@@ -87,7 +87,7 @@ public abstract class EnemyBase : MonoBehaviour
         _enemySprite.flipX = targetIsRight != _spriteFacesRight;
     }
 
-    // virtual: 허수아비(TrainingDummy)처럼 체력 대신 다른 처리를 하는 적이 재정의한다
+    // virtual: 허수아비(EnemyTrainingDummy)처럼 체력 대신 다른 처리를 하는 적이 재정의한다
     /// <summary>이 적의 디버프 (처음 쓸 때 컴포넌트를 붙인다)</summary>
     public EnemyDebuffs Debuffs
     {

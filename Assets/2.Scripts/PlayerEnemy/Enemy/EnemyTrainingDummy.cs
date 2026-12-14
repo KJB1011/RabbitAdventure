@@ -7,7 +7,7 @@ using UnityEngine;
 /// 일정 시간(_resetAfter) 동안 맞지 않으면 기록을 초기화한다.
 /// 적(EnemyBase)으로 취급되므로 기본기·특수기·필살기·강화 기술·아티팩트가 모두 실제 전투처럼 들어간다.
 /// </summary>
-public class TrainingDummy : EnemyController
+public class EnemyTrainingDummy : EnemyController
 {
     [Header("허수아비")]
     [SerializeField] TextMeshPro _dpsText;       // 머리 위 글씨 (월드 공간)

@@ -11,12 +11,13 @@ public class ChestObject : MonoBehaviour
 
     [Header("아이템 드롭 설정")]
     [SerializeField] GameObject _itemPrefab;
-    [SerializeField] int _goldDropCount = 3;                     // 골드 아이템 개수 (고정, 금액은 ItemPickup에서)
+    [SerializeField] int _goldDropCount = 2;                     // 골드 아이템 개수 (고정, 금액은 ItemPickup에서)
     [SerializeField] bool _alwaysDropHp = true;                   // HP 아이템을 반드시 1개 떨어뜨릴지
-    [SerializeField, Range(0f, 1f)] float _bonusDropChance = 0.2f; // 능력치 아이템이 추가로 나올 확률 (0.2 = 20%)
+    [Tooltip("공격력 +1 아이템이 나올 확률 (능력치 아이템과 따로 굴린다)")]
+    [SerializeField, Range(0f, 1f)] float _atkDropChance = 0.5f;
+    [SerializeField, Range(0f, 1f)] float _bonusDropChance = 0.2f; // 능력치 아이템이 추가로 나올 확률
     [SerializeField] Defines.ITEM[] _bonusItems =                 // 그중 하나가 랜덤으로 나옴
     {
-        Defines.ITEM.ATKUP,
         Defines.ITEM.RANGEUP,
     };
     [SerializeField] float _dropDistanceMin = 1.0f; // 상자에서 떨어지는 거리 (최소~최대 사이 랜덤)
@@ -152,7 +153,11 @@ public class ChestObject : MonoBehaviour
         if (_alwaysDropHp)
             drops.Add(Defines.ITEM.HP);
 
-        // ③ 능력치: 낮은 확률로 1개 (목록 중 랜덤)
+        // ③ 공격력 +1: 따로 굴린다 (공격력 1의 효과가 작아서 자주 나오게)
+        if (Random.value < _atkDropChance)
+            drops.Add(Defines.ITEM.ATKUP);
+
+        // ④ 능력치: 낮은 확률로 1개 (목록 중 랜덤)
         // Random.value는 0~1 사이 랜덤 값 → 0.2보다 작을 확률이 정확히 20%
         if (_bonusItems.Length > 0 && Random.value < _bonusDropChance)
             drops.Add(_bonusItems[Random.Range(0, _bonusItems.Length)]);

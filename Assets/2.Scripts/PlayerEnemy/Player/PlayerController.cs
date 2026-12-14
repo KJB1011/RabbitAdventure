@@ -84,7 +84,7 @@ public class PlayerController : MonoBehaviour
     [SerializeField] float _speed = 1f;
     [SerializeField] int _hp = 10;
     [SerializeField] int _maxHp = 10;
-    [SerializeField] float _atk;
+    [SerializeField] float _atk = 100f;
     [SerializeField] float _critRate;
     [SerializeField] float _critDamageRate;
     [SerializeField] float _rangeMultiplier = 1.0f; // PlayerAttack에서 이동
@@ -689,6 +689,7 @@ public class PlayerController : MonoBehaviour
 
         _hp--;
         _hpTxt.text = _hp.ToString();
+        if (IngameManager.Instance != null) IngameManager.Instance.NotifyPlayerHit(this); // 노 히트 보너스 판정
 
         SoundManager.Instance?.PlaySFX("SFX/Hit");
         FloatingTextManager.Instance.ShowDamage(transform.position);
@@ -755,7 +756,7 @@ public class PlayerController : MonoBehaviour
     // ── 스킬 강화 (숙련도) ──────────────────────────────────
     /// <summary>
     /// SkillGemManager에서 붙은 강화를 켠다 (같은 보석 3개). 실제 동작은 캐릭터별 CharacterSkills가 처리
-    /// (토끼 검사: RabbitSwordSkills → RabbitSwordUpgrades, 토끼 총잡이: RabbitGunnerSkills)
+    /// (캐릭터별 CharacterSkills: RabbitSwordSkills · RabbitGunnerSkills · RabbitMageSkills)
     /// </summary>
     public void ApplySkillUpgrade(SkillUpgradeType type)
     {

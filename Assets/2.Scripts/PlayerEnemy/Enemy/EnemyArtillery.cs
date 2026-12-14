@@ -42,12 +42,9 @@ public class EnemyArtillery : EnemyController
     /// <summary>DuoCombatNode가 생성 직후 호출 (Start보다 먼저)</summary>
     public void SetDirected() => _isDirected = true;
 
-    void Start()
-    {
-        if (!_isDirected) StartCoroutine(SoloLoop());
-    }
+    void Start() { if (!_isDirected) StartCoroutine(Loop()); } // 듀오 전투에서는 DuoCombatNode가 패턴을 지휘한다
 
-    IEnumerator SoloLoop()
+    IEnumerator Loop()
     {
         yield return StartCoroutine(Entrance(_positions[1]));
         while (true)

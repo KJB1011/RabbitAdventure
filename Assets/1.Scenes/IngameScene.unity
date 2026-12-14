@@ -826,7 +826,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2924076022400139987, guid: 57a390c1be1e2144e99aac7cd3a006ea, type: 3}
       propertyPath: m_Name
-      value: TrainingDummy
+      value: EnemyTrainingDummy
       objectReference: {fileID: 0}
     - target: {fileID: 3609027564406571123, guid: 57a390c1be1e2144e99aac7cd3a006ea, type: 3}
       propertyPath: m_TextStyleHashCode
@@ -890,7 +890,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: ae219cc894d698b459077f147fac203f, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::TrainingDummy
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyTrainingDummy
 --- !u!4 &87327463 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 6310651828100833122, guid: 57a390c1be1e2144e99aac7cd3a006ea, type: 3}
@@ -906,7 +906,7 @@ PrefabInstance:
     m_Modifications:
     - target: {fileID: 2924076022400139987, guid: 57a390c1be1e2144e99aac7cd3a006ea, type: 3}
       propertyPath: m_Name
-      value: TrainingDummy (1)
+      value: EnemyTrainingDummy (1)
       objectReference: {fileID: 0}
     - target: {fileID: 3609027564406571123, guid: 57a390c1be1e2144e99aac7cd3a006ea, type: 3}
       propertyPath: m_TextStyleHashCode
@@ -970,7 +970,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: ae219cc894d698b459077f147fac203f, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::TrainingDummy
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyTrainingDummy
 --- !u!4 &87327473 stripped
 Transform:
   m_CorrespondingSourceObject: {fileID: 6310651828100833122, guid: 57a390c1be1e2144e99aac7cd3a006ea, type: 3}
@@ -1146,7 +1146,7 @@ MonoBehaviour:
   - {fileID: 1321983349}
   - {fileID: 472580318}
   - {fileID: 739503444}
-  _gemPrice: 20
+  _gemPrice: 30
   _fixedSlots:
   - {fileID: 1644907312}
   - {fileID: 270321838}
@@ -15935,10 +15935,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ChestObject
   _hp: 3
   _itemPrefab: {fileID: 8683724738401514631, guid: 4272318b8e22eff4681904444cc1b3f2, type: 3}
-  _goldDropCount: 3
+  _goldDropCount: 2
   _alwaysDropHp: 1
+  _atkDropChance: 0.5
   _bonusDropChance: 0.2
-  _bonusItems: 0200000003000000
+  _bonusItems: 03000000
   _dropDistanceMin: 1
   _dropDistanceMax: 1.6
   _dropAngleJitter: 0.3
@@ -16365,6 +16366,7 @@ MonoBehaviour:
   _playerSpacing: 1.5
   _reviveHpRate: 0.5
   _startGold: 30
+  _noHitBonusGold: 2
   _masteryChoiceDelay: 0.8
   _isBattle: 0
   _maxDamageInNode: 0
@@ -22337,10 +22339,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ChestObject
   _hp: 3
   _itemPrefab: {fileID: 8683724738401514631, guid: 4272318b8e22eff4681904444cc1b3f2, type: 3}
-  _goldDropCount: 3
+  _goldDropCount: 2
   _alwaysDropHp: 1
+  _atkDropChance: 0.5
   _bonusDropChance: 0.2
-  _bonusItems: 0200000003000000
+  _bonusItems: 03000000
   _dropDistanceMin: 1
   _dropDistanceMax: 1.6
   _dropAngleJitter: 0.3

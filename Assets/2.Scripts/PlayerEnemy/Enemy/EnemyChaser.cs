@@ -6,7 +6,7 @@ using System.Collections;
 /// 플레이어에게 이동 -> 탄막 흩뿌리기 -> 십자범위에 원형범위공격
 /// 해당 행동을 반복한다.
 /// </summary>
-public class Enemy_Chaser : EnemyController
+public class EnemyChaser : EnemyController
 {
     [Header("패턴 설정")]
     [SerializeField] private float _waitBeforeShot = 1f;
@@ -24,12 +24,9 @@ public class Enemy_Chaser : EnemyController
         InitEnemy(_totalHp);
     }
 
-    void Start()
-    {
-        StartCoroutine(ChaserLoop());
-    }
+    void Start() => StartCoroutine(Loop());
 
-    IEnumerator ChaserLoop()
+    IEnumerator Loop()
     {
         yield return StartCoroutine(EntranceFromRight(transform.position));
 

@@ -50,6 +50,11 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ChestObject
   _hp: 3
   _itemPrefab: {fileID: 8683724738401514631, guid: 4272318b8e22eff4681904444cc1b3f2, type: 3}
+  _goldDropCount: 2
+  _alwaysDropHp: 1
+  _atkDropChance: 0.5
+  _bonusDropChance: 0.2
+  _bonusItems: 03000000
   _minDropCount: 3
   _maxDropCount: 5
   _spriteRenderer: {fileID: 6893823657215847101}

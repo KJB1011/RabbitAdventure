@@ -225,7 +225,7 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 1
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 21300000, guid: 0b27cc2eee2baef42b9142346007cd99, type: 3}
+  m_Sprite: {fileID: 21300000, guid: bdb0379b209248344b5f4be148fb9a4e, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
@@ -248,7 +248,7 @@ GameObject:
   - component: {fileID: 4928998451502595097}
   - component: {fileID: 5456195893970253730}
   m_Layer: 0
-  m_Name: EnemyChaser
+  m_Name: EnemyArtillery
   m_TagString: Enemy
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -280,11 +280,13 @@ MonoBehaviour:
   m_GameObject: {fileID: 7302269988202185816}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 1b60d5b28a137124da0a0ca753e53428, type: 3}
+  m_Script: {fileID: 11500000, guid: fd71fe82ceca3f4438cbbbc1053c888d, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::EnemyChaser
-  _totalHp: 1000
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyArtillery
+  _totalHp: 10000
   _nowHp: 0
+  _goldRewardMin: 4
+  _goldRewardMax: 6
   _entranceDuration: 1.2
   _entranceOffsetX: 20
   _bounceHeight: 3
@@ -294,10 +296,6 @@ MonoBehaviour:
   _spinSpeed: 720
   _enemySprite: {fileID: 2854563446032553892}
   moveDuration: 1.5
-  _waitBeforeShot: 1
-  _waitAfterShot: 1.5
-  _crossOffset: 3
-  _crossAreaSize: {x: 4, y: 4}
 --- !u!114 &4928998451502595097
 MonoBehaviour:
   m_ObjectHideFlags: 0

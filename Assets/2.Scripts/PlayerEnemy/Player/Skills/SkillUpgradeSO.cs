@@ -4,7 +4,7 @@ using static Defines;
 /// <summary>
 /// 스킬 강화 하나의 데이터. 스킬에 같은 보석(gem)을 3개 박으면 붙는다 (이름·설명·아이콘).
 /// 강화 종류(SkillUpgradeType)는 Defines에 있다.
-/// 실제 동작은 캐릭터별로: 토끼 검사 = RabbitSwordSkills → RabbitSwordUpgrades, 토끼 총잡이 = RabbitGunnerSkills.ApplyUpgrade
+/// 실제 동작은 캐릭터별 CharacterSkills.ApplyUpgrade (RabbitSwordSkills · RabbitGunnerSkills · RabbitMageSkills)
 /// </summary>
 [CreateAssetMenu(menuName = "Skill/Skill Upgrade", fileName = "SkillUpgrade")]
 public class SkillUpgradeSO : ScriptableObject

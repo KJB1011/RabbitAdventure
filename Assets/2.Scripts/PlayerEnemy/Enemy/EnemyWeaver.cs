@@ -46,12 +46,9 @@ public class EnemyWeaver : EnemyController
         if (CharSprite != null) _spriteBaseScale = CharSprite.transform.localScale;
     }
 
-    void Start()
-    {
-        StartCoroutine(WeaverLoop());
-    }
+    void Start() => StartCoroutine(Loop());
 
-    IEnumerator WeaverLoop()
+    IEnumerator Loop()
     {
         yield return StartCoroutine(EntranceFromRight(_homePosition));
         yield return new WaitForSeconds(0.5f);

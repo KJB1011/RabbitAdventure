@@ -6,7 +6,7 @@ using System.Collections;
 /// 특정 위치로 이동(각 모서리) -> 빠른 탄막 발사 -> 특정 위치로 이동(각 모서리) -> 플레이어 위치에 범위공격 3번
 /// 해당 행동을 반복한다.
 /// </summary>
-public class Enemy_Sniper : EnemyController
+public class EnemySniper : EnemyController
 {
     [Header("코너 위치")]
     [SerializeField] private Vector2 _bottomLeft = new Vector2(-6f, -3f);
@@ -34,12 +34,9 @@ public class Enemy_Sniper : EnemyController
             _normalColor = _bodySprite.color;
     }
 
-    void Start()
-    {
-        StartCoroutine(SniperLoop());
-    }
+    void Start() => StartCoroutine(Loop());
 
-    IEnumerator SniperLoop()
+    IEnumerator Loop()
     {
         Vector2[] waypoints = new Vector2[]
         {

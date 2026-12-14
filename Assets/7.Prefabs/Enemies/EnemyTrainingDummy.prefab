@@ -337,7 +337,7 @@ GameObject:
   - component: {fileID: 593456937631373694}
   - component: {fileID: 998278982233813543}
   m_Layer: 0
-  m_Name: TrainingDummy
+  m_Name: EnemyTrainingDummy
   m_TagString: Enemy
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -399,11 +399,11 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: ae219cc894d698b459077f147fac203f, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::TrainingDummy
-  _totalHp: 100
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyTrainingDummy
+  _totalHp: 1000
   _nowHp: 0
-  _goldRewardMin: 5
-  _goldRewardMax: 7
+  _goldRewardMin: 4
+  _goldRewardMax: 6
   _entranceDuration: 1.2
   _entranceOffsetX: 20
   _bounceHeight: 3

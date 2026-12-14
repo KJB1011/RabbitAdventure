@@ -103,10 +103,17 @@ public class IngameManager : MonoBehaviour
     /// <summary>노드가 끝나고 다음 노드로 넘어가는 중인지 (결과창·이동 연출 중)</summary>
     public bool IsTransitioning => _isTransitioning;
 
-    [Tooltip("게임 시작 시 골드.\n상점 도착 시 목표 70~80 = 시작 30 + 처치 4마리×5~7 + 상자 2개×골드 3개×3~4")]
+    [Tooltip("게임 시작 시 골드")]
     [SerializeField] int _startGold = 30;
 
     int _goldAtNodeStart; // 지금 노드를 시작할 때의 골드
+
+    [Tooltip("전투 노드를 한 번도 맞지 않고 클리어하면 추가로 주는 골드")]
+    [SerializeField] int _noHitBonusGold = 2;
+    bool _playerHitInNode; // 이번 노드에서 플레이어가 한 번이라도 맞았는지 (받아치기로 막은 것은 제외)
+
+    /// <summary>플레이어가 실제로 피해를 입었을 때 (PlayerController.DamageTaken이 부른다)</summary>
+    public void NotifyPlayerHit(PlayerController player) => _playerHitInNode = true;
 
     [Tooltip("스테이지 보스를 잡은 뒤 보석 보상 창이 뜨기까지 기다리는 시간")]
     [SerializeField] float _masteryChoiceDelay = 0.8f;
@@ -300,14 +307,14 @@ public class IngameManager : MonoBehaviour
 
     private void SpawnPlayer()
     {
-        // 로비(또는 전에 고른) 캐릭터 → 없으면 목록의 첫 캐릭터 → 그것도 없으면 Resources/Player
+        // 로비(또는 전에 고른) 캐릭터 → 없으면 목록의 첫 캐릭터
         string savedId = RememberManager.Instance != null ? RememberManager.Instance.SelectedCharacterId : null;
         CharacterSO character = null;
         foreach (var c in _characters)
             if (c != null && c.characterId == savedId) { character = c; break; }
         if (character == null && _characters.Length > 0) character = _characters[0];
 
-        var prefab = character != null && character.playerPrefab != null ? character.playerPrefab : Resources.Load<GameObject>("Player");
+        var prefab = character != null ? character.playerPrefab : null;
         if (prefab == null)
         {
             Debug.LogError("[IngameManager] 플레이어 프리팹을 찾을 수 없습니다.");
@@ -447,6 +454,15 @@ public class IngameManager : MonoBehaviour
     {
         _isTransitioning = true;
 
+        // 전투 노드를 한 번도 맞지 않고 클리어하면 보너스 골드
+        if (isBattle && !_playerHitInNode && _noHitBonusGold > 0)
+        {
+            AddGold(_noHitBonusGold);
+            SoundManager.Instance.PlaySFX("SFX/DropCoin");
+            if (_player != null && FloatingTextManager.Instance != null)
+                FloatingTextManager.Instance.ShowItemEffect($"노 히트! +{_noHitBonusGold}G", new Color(1f, 0.85f, 0.3f), _player.transform.position);
+        }
+
         // 스테이지의 마지막 전투(보스)를 끝냈으면 보석을 하나 받는다 (마지막 스테이지는 게임이 끝나므로 제외)
         bool stageEnd = _currentIndex + 1 < _nodes.Length && _nodeStage[_currentIndex + 1] != _nodeStage[_currentIndex];
         if (isBattle && stageEnd && SkillGemManager.Instance != null)
@@ -578,6 +594,7 @@ public class IngameManager : MonoBehaviour
     // 다른 노드(스테이지)로 전환
     private void ActivateNode(int index)
     {
+        _playerHitInNode = false;
         // 재시작하면 이 값들로 되돌린다 (같은 적을 다시 잡거나 일부러 죽으면서 골드를 버는 것 방지)
         _goldAtNodeStart = Gold;
         if (_runStartTime < 0f && !(_nodes[index] is PracticeNode)) _runStartTime = Time.realtimeSinceStartup;

@@ -1154,10 +1154,9 @@ GameObject:
   - component: {fileID: 2435898202355396684}
   - component: {fileID: 719717138890193289}
   - component: {fileID: 7367704878811313906}
-  - component: {fileID: 8979028212160673700}
   - component: {fileID: 4915839244256637684}
   m_Layer: 0
-  m_Name: Player
+  m_Name: RabbitSword
   m_TagString: Player
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -1238,7 +1237,7 @@ MonoBehaviour:
   _superChargeSpeedRate: 0.5
   _hp: 5
   _maxHp: 5
-  _atk: 10
+  _atk: 100
   _critRate: 20
   _critDamageRate: 2
   _rangeMultiplier: 1
@@ -1427,7 +1426,7 @@ TrailRenderer:
   m_Autodestruct: 0
   m_Emitting: 1
   m_ApplyActiveColorSpace: 1
---- !u!114 &8979028212160673700
+--- !u!114 &4915839244256637684
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -1436,9 +1435,13 @@ MonoBehaviour:
   m_GameObject: {fileID: 3795670308001565551}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 8e356ea5a3ec06a48bc1397a66cabee8, type: 3}
+  m_Script: {fileID: 11500000, guid: 0a603599327fcb34cbb242a92fe2879f, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::RabbitSwordUpgrades
+  m_EditorClassIdentifier: Assembly-CSharp::RabbitSwordSkills
+  _superChargeTime: 0.5
+  _superDamageRate: 8
+  _specialDamageMultiplier: 30
+  _specialInvincibleDelay: 1.5
   _thrustAttackSpeedRate: 1.5
   _tripleCooldownAdd: 0.5
   _crescentCooldownAdd: 0.5
@@ -1509,22 +1512,6 @@ MonoBehaviour:
   _bladeWaveRange: 8
   _bladeSuperRefund: 0.5
   _bladeFinishRate: 15
---- !u!114 &4915839244256637684
-MonoBehaviour:
-  m_ObjectHideFlags: 0
-  m_CorrespondingSourceObject: {fileID: 0}
-  m_PrefabInstance: {fileID: 0}
-  m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 3795670308001565551}
-  m_Enabled: 1
-  m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 0a603599327fcb34cbb242a92fe2879f, type: 3}
-  m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::RabbitSwordSkills
-  _superChargeTime: 0.5
-  _superDamageRate: 8
-  _specialDamageMultiplier: 30
-  _specialInvincibleDelay: 1.5
 --- !u!1 &4119697982759677859
 GameObject:
   m_ObjectHideFlags: 0

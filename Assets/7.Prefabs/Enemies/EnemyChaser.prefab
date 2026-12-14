@@ -225,7 +225,7 @@ SpriteRenderer:
   m_SortingLayer: 0
   m_SortingOrder: 1
   m_MaskInteraction: 0
-  m_Sprite: {fileID: 21300000, guid: 2033c17b8c277f549be4c2c9104623d8, type: 3}
+  m_Sprite: {fileID: 21300000, guid: 0b27cc2eee2baef42b9142346007cd99, type: 3}
   m_Color: {r: 1, g: 1, b: 1, a: 1}
   m_FlipX: 0
   m_FlipY: 0
@@ -248,7 +248,7 @@ GameObject:
   - component: {fileID: 4928998451502595097}
   - component: {fileID: 5456195893970253730}
   m_Layer: 0
-  m_Name: EnemyWeaver
+  m_Name: EnemyChaser
   m_TagString: Enemy
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -280,11 +280,13 @@ MonoBehaviour:
   m_GameObject: {fileID: 7302269988202185816}
   m_Enabled: 1
   m_EditorHideFlags: 0
-  m_Script: {fileID: 11500000, guid: 316aae1ba8ed48c4baff2e83759087ab, type: 3}
+  m_Script: {fileID: 11500000, guid: 1b60d5b28a137124da0a0ca753e53428, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::EnemyWeaver
-  _totalHp: 1100
+  m_EditorClassIdentifier: Assembly-CSharp::EnemyChaser
+  _totalHp: 10000
   _nowHp: 0
+  _goldRewardMin: 4
+  _goldRewardMax: 6
   _entranceDuration: 1.2
   _entranceOffsetX: 20
   _bounceHeight: 3
@@ -293,24 +295,11 @@ MonoBehaviour:
   _fallDistance: 10
   _spinSpeed: 720
   _enemySprite: {fileID: 2854563446032553892}
-  _spriteFacesRight: 1
   moveDuration: 1.5
-  _arenaMin: {x: -8, y: -4.3}
-  _arenaMax: {x: 8, y: 4.3}
-  _homePosition: {x: 3.5, y: 0}
-  _laneSpacing: 0.9
-  _gapLanes: 2
-  _wallBulletSpeed: 5
-  _wallWaves: 2
-  _waveInterval: 0.9
-  _wallWarnTime: 1
-  _wallWarnThickness: 1.2
-  _ambushCount: 2
-  _ambushDistance: 3.5
-  _vanishTime: 0.25
-  _needleCount: 5
-  _needleSpread: 50
-  _needleSpeed: 9
+  _waitBeforeShot: 1
+  _waitAfterShot: 1.5
+  _crossOffset: 3
+  _crossAreaSize: {x: 4, y: 4}
 --- !u!114 &4928998451502595097
 MonoBehaviour:
   m_ObjectHideFlags: 0

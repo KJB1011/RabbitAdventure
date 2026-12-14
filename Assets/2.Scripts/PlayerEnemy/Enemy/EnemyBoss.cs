@@ -7,7 +7,7 @@ using DG.Tweening;
 /// 체력이 50%이하로 내려가면 2페이즈가 되며,
 /// 1페이즈는 4개, 2페이즈는 2개 더 더하여 총 6개의 패턴이 있다.
 /// </summary>
-public class Enemy_Boss : EnemyController
+public class EnemyBoss : EnemyController
 {
     [Header("Phase 설정")]
     [SerializeField] int _phase1BulletCount = 12;
@@ -77,12 +77,9 @@ public class Enemy_Boss : EnemyController
         InitEnemy(_totalHp);
     }
 
-    void Start()
-    {
-        StartCoroutine(BossPatternLoop());
-    }
+    void Start() => StartCoroutine(Loop());
 
-    IEnumerator BossPatternLoop()
+    IEnumerator Loop()
     {
         yield return StartCoroutine(EntranceFromRight(Vector2.zero));
         yield return new WaitForSeconds(0.5f);

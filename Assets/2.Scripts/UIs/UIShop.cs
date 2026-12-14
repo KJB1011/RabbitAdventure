@@ -12,7 +12,7 @@ public class UIShop : MonoBehaviour
     [FormerlySerializedAs("_skillSlots")]
     [SerializeField] ShopSlot[] _gemSlots = new ShopSlot[4];
     [FormerlySerializedAs("_masteryPrice")]
-    [SerializeField] int _gemPrice = 20;
+    [SerializeField] int _gemPrice = 30;
 
     [Header("고정 아이템 슬롯 (아래 3개)")]
     [SerializeField] ShopSlot[] _fixedSlots;
