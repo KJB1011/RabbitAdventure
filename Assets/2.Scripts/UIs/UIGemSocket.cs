@@ -6,9 +6,11 @@ using UnityEngine.UI;
 using static Defines;
 
 /// <summary>
-/// 보석 박기 창. 씬에 미리 두지 않고 열 때 코드로 만든다 (UIRunResult와 같은 방식).
-/// - 보석이 정해져 있으면 (상점) 스킬만 고른다. 취소하면 onDone(false).
-/// - 보석이 None이면 (스테이지 보상) 위에서 보석 4개 중 하나를 고른 뒤 스킬을 고른다. 취소할 수 없다.
+/// 보석함 창. 씬에 미리 두지 않고 열 때 코드로 만든다 (UIRunResult와 같은 방식).
+/// 위: 보관함 칸 (보관한 보석을 골라서) / 아래: 스킬 4개 (고른 보석을 박는다).
+/// - OpenStorage: 상점의 보석함 버튼. "닫기"를 누를 때까지 여러 개 박을 수 있다.
+/// - OpenFullStorage: 보상으로 보석을 얻었는데 보관함이 가득일 때. 새 보석이 위에 표시되고,
+///   보관함 보석을 박아서 자리를 비우거나 (새 보석이 그 자리에 들어간다), 보관함 보석 하나와 바꾸거나, 넘긴다.
 /// 다른 보석이 박힌 스킬을 고르면 "기존 보석이 사라진다" 확인창을 띄운다.
 /// 열려 있는 동안 이 화면의 플레이어는 움직이지 않는다.
 /// </summary>
@@ -23,35 +25,50 @@ public class UIGemSocket : MonoBehaviour
 
     const float PanelW = 1240f;
     const float RowH = 132f, RowGap = 14f;
+    const float StorageTop = 110f, StorageH = 190f;
 
     static UIGemSocket _instance;
     public static bool IsOpen => _instance != null;
 
     TMP_FontAsset _font;
-    GemType _gem;
-    bool _fixedGem;
-    bool _cancellable;
+    GemType _gem;                     // 보관함에서 고른 보석 (박을 보석)
+    int _storedIndex = -1;            // 고른 보관함 칸
+    GemType _pending;                 // 보관함이 가득일 때 새로 얻은 보석 (없으면 None)
     Action<bool> _onDone;
     bool _finished;
     bool _wasControllable;
     PlayerController _player;
 
     RectTransform _panel;
+    RectTransform _storageArea;
     float _rowsTop;
     readonly RectTransform[] _rows = new RectTransform[4];
-    readonly Image[] _gemButtons = new Image[4];
     RectTransform _confirm;
+    UnityEngine.UI.Button _swapButton;
 
     SkillGemManager Gems => SkillGemManager.Instance;
 
-    /// <param name="player">보석을 박을 플레이어 (보석은 플레이어마다 따로)</param>
-    /// <param name="gem">박을 보석 (None이면 창에서 고른다)</param>
-    public static void Open(PlayerController player, GemType gem, string title, bool cancellable, Action<bool> onDone)
+    /// <summary>보석함: 보관한 보석을 골라 스킬에 박는다. "닫기"를 누를 때까지 열려 있다</summary>
+    public static void OpenStorage(PlayerController player, Action onClosed)
+    {
+        Create().Build(player, GemType.None, _ => onClosed?.Invoke());
+    }
+
+    /// <summary>
+    /// 보관함이 가득일 때 새 보석을 얻으면: 보관함 보석을 박아 자리를 비우거나, 하나와 바꾸거나, 넘긴다.
+    /// onDone(true) = 새 보석이 보관함에 들어감, false = 넘김 (새 보석은 사라진다)
+    /// </summary>
+    public static void OpenFullStorage(PlayerController player, GemType gem, Action<bool> onDone)
+    {
+        Create().Build(player, gem, onDone);
+    }
+
+    static UIGemSocket Create()
     {
         if (_instance != null) Destroy(_instance.gameObject);
         var go = new GameObject("UIGemSocket", typeof(RectTransform));
         _instance = go.AddComponent<UIGemSocket>();
-        _instance.Build(player, gem, title, cancellable, onDone);
+        return _instance;
     }
 
     void OnDestroy()
@@ -62,11 +79,9 @@ public class UIGemSocket : MonoBehaviour
 
     // ── 화면 만들기 ──────────────────────────────────────────
 
-    void Build(PlayerController player, GemType gem, string title, bool cancellable, Action<bool> onDone)
+    void Build(PlayerController player, GemType pending, Action<bool> onDone)
     {
-        _gem = gem;
-        _fixedGem = gem != GemType.None;
-        _cancellable = cancellable;
+        _pending = pending;
         _onDone = onDone;
         _font = IngameManager.Instance != null ? IngameManager.Instance.UIFont : null;
         if (_font == null) _font = TMP_Settings.defaultFontAsset;
@@ -92,8 +107,7 @@ public class UIGemSocket : MonoBehaviour
         dim.offsetMin = dim.offsetMax = Vector2.zero;
         dim.gameObject.AddComponent<Image>().color = new Color(0f, 0f, 0f, 0.7f);
 
-        float gemArea = _fixedGem ? 120f : 190f;
-        float panelH = 110f + gemArea + 4 * (RowH + RowGap) + (_cancellable ? 100f : 40f);
+        float panelH = StorageTop + StorageH + 4 * (RowH + RowGap) + 100f;
         _panel = NewRect("Panel", transform);
         _panel.anchorMin = _panel.anchorMax = _panel.pivot = new Vector2(0.5f, 0.5f);
         _panel.sizeDelta = new Vector2(PanelW, panelH);
@@ -102,16 +116,26 @@ public class UIGemSocket : MonoBehaviour
         outline.effectColor = new Color(1f, 0.85f, 0.35f, 0.7f);
         outline.effectDistance = new Vector2(4f, -4f);
 
+        string title = _pending != GemType.None
+            ? $"보석 획득: <color=#{ColorUtility.ToHtmlStringRGB(SkillGemManager.GemColor(_pending))}>{SkillGemManager.GemName(_pending)}</color> (보관함이 가득 찼어요)"
+            : "보석함";
         Text(_panel, 0, 26, PanelW, 60, title, 40, Gold, TextAlignmentOptions.Center, bold: true);
 
-        if (_fixedGem) BuildFixedGem(110f);
-        else BuildGemChoice(110f);
+        BuildStorage();
 
-        _rowsTop = 110f + gemArea;
+        _rowsTop = StorageTop + StorageH;
         for (int i = 0; i < 4; i++) BuildRow(i);
 
-        if (_cancellable)
-            Button(_panel, (PanelW - 260f) / 2f, panelH - 84f, 260f, 64f, "취소", new Color(0.35f, 0.35f, 0.42f), () => Finish(false));
+        // 아래 버튼: 보석함 = [닫기] / 가득일 때 = [고른 보석과 바꾸기] [넘기기]
+        const float BtnW = 320f, BtnGap = 40f;
+        float by = panelH - 84f;
+        if (_pending != GemType.None)
+        {
+            float bx = (PanelW - (2 * BtnW + BtnGap)) / 2f;
+            _swapButton = Button(_panel, bx, by, BtnW, 64f, "고른 보석과 바꾸기", new Color(0.8f, 0.45f, 0.3f), SwapSelected);
+            Button(_panel, bx + BtnW + BtnGap, by, BtnW, 64f, "넘기기", new Color(0.35f, 0.35f, 0.42f), () => Finish(false));
+        }
+        else Button(_panel, (PanelW - BtnW) / 2f, by, BtnW, 64f, "닫기", new Color(0.35f, 0.35f, 0.42f), () => Finish(false));
 
         RefreshRows();
 
@@ -119,50 +143,79 @@ public class UIGemSocket : MonoBehaviour
         _panel.DOScale(1f, 0.2f).SetEase(Ease.OutBack).SetUpdate(true).SetTarget(this);
     }
 
-    void BuildFixedGem(float y)
+    // 위쪽 보관함 칸들 (보석이 있는 칸을 누르면 그 보석을 고른다)
+    void BuildStorage()
     {
-        var box = Box(_panel, 40, y, PanelW - 80, 100, RowColor);
-        Icon(box, 20, 10, 80, Gems != null ? Gems.GemIcon(_gem) : null);
-        Text(box, 120, 14, 600, 40, SkillGemManager.GemName(_gem), 34, SkillGemManager.GemColor(_gem), TextAlignmentOptions.Left, bold: true);
-        Text(box, 120, 56, 900, 34, $"{SkillGemManager.GemSummary(_gem)} · 같은 보석 3개를 박으면 그 스킬이 강화됩니다", 24, SubText, TextAlignmentOptions.Left);
-    }
+        if (_storageArea == null) _storageArea = Place("Storage", _panel, 0, 0, PanelW, 0);
+        for (int c = _storageArea.childCount - 1; c >= 0; c--) Destroy(_storageArea.GetChild(c).gameObject);
 
-    void BuildGemChoice(float y)
-    {
-        Text(_panel, 0, y - 6, PanelW, 34, "받을 보석을 고르세요", 26, SubText, TextAlignmentOptions.Center);
-        float w = (PanelW - 80f - 3 * 16f) / 4f;
-        for (int i = 0; i < 4; i++)
+        var stored = Gems != null ? Gems.GetStored(_player) : null;
+        int size = Gems != null ? Gems.StorageSize : 3;
+        int count = stored != null ? stored.Count : 0;
+        string guide = _pending != GemType.None ? "보관함 보석을 박아 자리를 비우거나, 버릴 보석을 골라 바꾸거나, 넘기세요"
+                     : count > 0 ? "보관함에서 박을 보석을 고르세요"
+                     : "보관한 보석이 없어요";
+        Text(_storageArea, 0, StorageTop - 6, PanelW, 34, $"{guide} ({count}/{size})", 26, SubText, TextAlignmentOptions.Center);
+
+        float w = 220f, gap = 24f;
+        float x0 = (PanelW - (size * w + (size - 1) * gap)) / 2f;
+        for (int i = 0; i < size; i++)
         {
-            var gem = (GemType)(i + 1);
-            float x = 40f + i * (w + 16f);
-            var rt = Place("Gem", _panel, x, y + 34f, w, 136f);
+            var rt = Place("Stored", _storageArea, x0 + i * (w + gap), StorageTop + 34f, w, 136f);
             var img = rt.gameObject.AddComponent<Image>();
-            img.color = RowColor;
-            _gemButtons[i] = img;
+            if (i >= count)
+            {
+                img.color = EmptySlot;
+                img.raycastTarget = false;
+                Text(rt, 0, 50, w, 36, "빈 칸", 24, SubText, TextAlignmentOptions.Center);
+                continue;
+            }
+            var gem = stored[i];
+            bool on = i == _storedIndex;
+            var gc = SkillGemManager.GemColor(gem);
+            img.color = on ? new Color(gc.r, gc.g, gc.b, 0.3f) : RowColor;
+            if (on) rt.localScale = Vector3.one * 1.05f;
+            int index = i;
             var btn = rt.gameObject.AddComponent<UnityEngine.UI.Button>();
             btn.transition = Selectable.Transition.None;
-            btn.onClick.AddListener(() => SelectGem(gem));
-            Icon(rt, (w - 64f) / 2f, 10, 64, Gems != null ? Gems.GemIcon(gem) : null);
-            Text(rt, 0, 78, w, 30, SkillGemManager.GemName(gem), 26, SkillGemManager.GemColor(gem), TextAlignmentOptions.Center, bold: true);
+            btn.onClick.AddListener(() => SelectStored(index));
+            Icon(rt, (w - 64f) / 2f, 10, 64, Gems.GemIcon(gem));
+            Text(rt, 0, 78, w, 30, SkillGemManager.GemName(gem), 26, gc, TextAlignmentOptions.Center, bold: true);
             Text(rt, 0, 106, w, 26, SkillGemManager.GemSummary(gem), 19, SubText, TextAlignmentOptions.Center);
         }
+
+        if (_swapButton != null) _swapButton.interactable = _storedIndex >= 0;
     }
 
-    void SelectGem(GemType gem)
+    void SelectStored(int index)
     {
-        if (_finished || _confirm != null) return;
-        _gem = gem;
-        for (int i = 0; i < 4; i++)
-        {
-            if (_gemButtons[i] == null) continue;
-            bool on = (GemType)(i + 1) == gem;
-            var c = SkillGemManager.GemColor((GemType)(i + 1));
-            _gemButtons[i].color = on ? new Color(c.r, c.g, c.b, 0.3f) : RowColor;
-            _gemButtons[i].transform.DOKill();
-            _gemButtons[i].transform.DOScale(on ? 1.05f : 1f, 0.12f).SetUpdate(true);
-        }
+        if (_finished || _confirm != null || Gems == null) return;
+        var stored = Gems.GetStored(_player);
+        if (index < 0 || index >= stored.Count) return;
+        _storedIndex = index;
+        _gem = stored[index];
         SoundManager.Instance.PlaySFXPitch("SFX/Gen_TipPing", 1.2f, 0.5f);
+        BuildStorage();
         RefreshRows();
+    }
+
+    // 가득일 때: 고른 보관함 보석을 버리고 새 보석을 그 자리에
+    void SwapSelected()
+    {
+        if (_finished || _confirm != null || Gems == null || _pending == GemType.None) return;
+        var stored = Gems.GetStored(_player);
+        if (_storedIndex < 0 || _storedIndex >= stored.Count) return;
+        var dropped = stored[_storedIndex];
+        if (!Gems.ReplaceStored(_player, _storedIndex, _pending)) return;
+        SoundManager.Instance.PlaySFXPitch("SFX/Gen_Buff", 0.9f, 0.6f);
+        ShowText($"{SkillGemManager.GemName(dropped)} → {SkillGemManager.GemName(_pending)} 보관", SkillGemManager.GemColor(_pending));
+        Finish(true);
+    }
+
+    void ShowText(string text, Color color)
+    {
+        if (FloatingTextManager.Instance != null && _player != null)
+            FloatingTextManager.Instance.ShowItemEffect(text, color, _player.transform.position);
     }
 
     void BuildRow(int i)
@@ -312,10 +365,14 @@ public class UIGemSocket : MonoBehaviour
         _confirm = null;
     }
 
+    // 고른 보관함 보석을 꺼내서 박는다
     void Socket(SKILL skill)
     {
+        var stored = Gems.GetStored(_player);
+        if (_storedIndex < 0 || _storedIndex >= stored.Count || stored[_storedIndex] != _gem) return;
         if (!Gems.AddGem(_player, skill, _gem)) return;
-        _finished = true;
+        Gems.TakeStored(_player, _storedIndex);
+
         bool upgraded = Gems.GetCount(_player, skill) >= Gems.MaxGems;
         SoundManager.Instance.PlaySFXPitch(upgraded ? "SFX/Gen_GaugeReady" : "SFX/Gen_Buff", 1.1f, 0.8f);
         RefreshRows();
@@ -329,7 +386,23 @@ public class UIGemSocket : MonoBehaviour
             var c = SkillGemManager.GemColor(_gem);
             img.color = new Color(c.r, c.g, c.b, 0.6f);
         }
-        DOVirtual.DelayedCall(upgraded ? 1.1f : 0.6f, () => Finish(true), true).SetTarget(this);
+
+        _gem = GemType.None;
+        _storedIndex = -1;
+
+        // 가득일 때 받은 새 보석: 자리가 났으니 보관함에 넣고 끝낸다
+        if (_pending != GemType.None && Gems.StoreGem(_player, _pending))
+        {
+            _finished = true;
+            ShowText($"보석 획득: {SkillGemManager.GemName(_pending)}", SkillGemManager.GemColor(_pending));
+            BuildStorage();
+            DOVirtual.DelayedCall(upgraded ? 1.1f : 0.7f, () => Finish(true), true).SetTarget(this);
+            return;
+        }
+
+        // 창은 그대로 두고 보관함 칸을 다시 그린다
+        BuildStorage();
+        DOVirtual.DelayedCall(0.5f, () => { if (this != null && _confirm == null) RefreshRows(); }, true).SetTarget(this);
     }
 
     void Finish(bool socketed)
@@ -396,7 +469,7 @@ public class UIGemSocket : MonoBehaviour
         return tmp;
     }
 
-    void Button(Transform parent, float x, float y, float w, float h, string label, Color color, Action onClick)
+    UnityEngine.UI.Button Button(Transform parent, float x, float y, float w, float h, string label, Color color, Action onClick)
     {
         var rt = Place("Button", parent, x, y, w, h);
         var img = rt.gameObject.AddComponent<Image>();
@@ -408,5 +481,6 @@ public class UIGemSocket : MonoBehaviour
         btn.colors = colors;
         btn.onClick.AddListener(() => onClick?.Invoke());
         Text(rt, 0, 0, w, h, label, 28, Color.white, TextAlignmentOptions.Center, bold: true);
+        return btn;
     }
 }

@@ -14461,6 +14461,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ShopNode
   _slidePanel: {fileID: 108854875}
   _leaveButton: {fileID: 530055673}
+  _gemBoxButtonOffset: {x: -330, y: 0}
 --- !u!1 &597198620
 GameObject:
   m_ObjectHideFlags: 0
@@ -16368,6 +16369,7 @@ MonoBehaviour:
   _startGold: 30
   _noHitBonusGold: 2
   _masteryChoiceDelay: 0.8
+  _combatGemReward: 1
   _isBattle: 0
   _maxDamageInNode: 0
   _totalDamage: 0
@@ -16985,6 +16987,7 @@ MonoBehaviour:
     - {fileID: 11400000, guid: 574f15db145e4a5db84cad93b62f9312, type: 2}
     - {fileID: 11400000, guid: dd7287dc54ba4695adaa26a4c144eb96, type: 2}
   _maxGems: 3
+  _storageSize: 3
   _gemIcons:
   - {fileID: 21300000, guid: b87858db8af40336db3a31285cff099b, type: 3}
   - {fileID: 21300000, guid: 6bc0dda640f676433f8dbca19030cfef, type: 3}
@@ -25831,6 +25834,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::ShopNode
   _slidePanel: {fileID: 108854875}
   _leaveButton: {fileID: 530055673}
+  _gemBoxButtonOffset: {x: -330, y: 0}
 --- !u!1 &1928553474
 GameObject:
   m_ObjectHideFlags: 0

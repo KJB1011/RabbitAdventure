@@ -127,17 +127,17 @@ public class ShopSlot : MonoBehaviour,
 
         if (_slotType == SlotType.Gem)
         {
-            // 이 화면 플레이어의 스킬에 박는 창. 박았을 때만 돈을 낸다 (취소하면 그대로)
+            // 산 보석은 이 화면 플레이어의 보관함으로 (박는 것은 보석함 버튼에서)
             if (UIGemSocket.IsOpen || SkillGemManager.Instance == null) return;
-            if (_descPanel != null) _descPanel.SetActive(false);
-            SkillGemManager.Instance.OpenSocket(IngameManager.Instance.Player, _gem, socketed =>
+            // 보관함이 가득이면 살 수 없다 (먼저 보석함에서 박아서 비운다)
+            if (!SkillGemManager.Instance.StoreGem(IngameManager.Instance.Player, _gem))
             {
-                if (!socketed) return;
-                IngameManager.Instance.SpendGold(_price);
-                if (this == null) return;
-                ShowFloatingText("구매완료!", new Color(0.2f, 0.9f, 0.2f));
-                _onPurchased?.Invoke();
-            });
+                ShowFloatingText("보관함이 가득 차서 살 수 없어요!", Color.red);
+                return;
+            }
+            IngameManager.Instance.SpendGold(_price);
+            ShowFloatingText("보관함에 넣었어요!", new Color(0.2f, 0.9f, 0.2f));
+            _onPurchased?.Invoke();
             return;
         }
 

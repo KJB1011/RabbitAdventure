@@ -11,7 +11,8 @@ using static Defines;
 ///     루비 = 피해 / 사파이어 = 쿨타임·마나 감소 (기본기는 공격 속도) / 에메랄드 = 범위 (총잡이 기본기는 탄 크기) / 다이아 = 치명타 확률·피해
 /// - 같은 보석이 3개가 되면 그 보석에 정해진 강화가 붙는다 (강화 데이터 SkillUpgradeSO.gem).
 /// - 다른 보석을 박으면 확인 뒤 기존 보석(과 강화)이 사라지고 새 보석으로 바뀐다.
-/// - 스테이지가 끝나면 플레이어마다 하나씩 받고 (고른 뒤 바로 박는다), 상점에서 각자 살 수 있다.
+/// - 전투·스테이지가 끝나면 플레이어마다 무작위 보석 하나가 보관함(칸 수 제한)에 들어온다. 상점에서 골라 살 수도 있다.
+///   보관함의 보석은 상점의 보석함 버튼으로 박는다. 보관함이 가득이면 보관함 보석과 바꾸거나 넘긴다.
 /// </summary>
 public class SkillGemManager : MonoBehaviour
 {
@@ -40,6 +41,8 @@ public class SkillGemManager : MonoBehaviour
 
     [Header("보석")]
     [SerializeField] int _maxGems = 3;
+    [Tooltip("보관함 칸 수 (바로 박지 않은 보석을 들고 있을 수 있는 수)")]
+    [SerializeField] int _storageSize = 3;
     [Tooltip("순서: 루비, 사파이어, 에메랄드, 다이아")]
     [SerializeField] Sprite[] _gemIcons = new Sprite[4];
 
@@ -60,9 +63,12 @@ public class SkillGemManager : MonoBehaviour
 
     // 플레이어마다 스킬 4개의 보석
     readonly Dictionary<PlayerController, Socket[]> _byPlayer = new();
+    // 플레이어마다 보관함 (아직 박지 않은 보석)
+    readonly Dictionary<PlayerController, List<GemType>> _stored = new();
     PlayerController _localPlayer; // 이 화면의 플레이어 (캐릭터를 바꾸면 새 오브젝트로 보석을 옮긴다)
 
     public int MaxGems => _maxGems;
+    public int StorageSize => _storageSize;
 
     void Awake()
     {
@@ -105,6 +111,11 @@ public class SkillGemManager : MonoBehaviour
             _byPlayer.Remove(_localPlayer);
             if (player != null) _byPlayer[player] = old;
         }
+        if (_localPlayer != null && _localPlayer != player && _stored.TryGetValue(_localPlayer, out var oldStored))
+        {
+            _stored.Remove(_localPlayer);
+            if (player != null) _stored[player] = oldStored;
+        }
         _localPlayer = player;
         CleanupDestroyed();
 
@@ -128,6 +139,60 @@ public class SkillGemManager : MonoBehaviour
         foreach (var key in _byPlayer.Keys)
             if (key == null) (dead ??= new List<PlayerController>()).Add(key);
         if (dead != null) foreach (var key in dead) _byPlayer.Remove(key);
+
+        dead = null;
+        foreach (var key in _stored.Keys)
+            if (key == null) (dead ??= new List<PlayerController>()).Add(key);
+        if (dead != null) foreach (var key in dead) _stored.Remove(key);
+    }
+
+    // ── 보관함 ───────────────────────────────────────────────
+
+    List<GemType> Stored(PlayerController player)
+    {
+        if (player == null) return new List<GemType>();
+        if (!_stored.TryGetValue(player, out var list))
+        {
+            list = new List<GemType>();
+            _stored[player] = list;
+        }
+        return list;
+    }
+
+    /// <summary>이 플레이어의 보관함 (넣은 순서)</summary>
+    public IReadOnlyList<GemType> GetStored(PlayerController player) => Stored(player);
+
+    /// <summary>보관함에 빈 칸이 있는지</summary>
+    public bool CanStore(PlayerController player) => player != null && Stored(player).Count < _storageSize;
+
+    /// <summary>보석을 보관함에 넣는다. 가득 찼으면 false</summary>
+    public bool StoreGem(PlayerController player, GemType gem)
+    {
+        if (gem == GemType.None || !CanStore(player)) return false;
+        Stored(player).Add(gem);
+        OnGemsChanged?.Invoke(player);
+        return true;
+    }
+
+    /// <summary>보관함의 index번째 보석을 새 보석으로 바꾼다 (기존 보석은 버려진다). 바꿨으면 true</summary>
+    public bool ReplaceStored(PlayerController player, int index, GemType gem)
+    {
+        var list = Stored(player);
+        if (gem == GemType.None || index < 0 || index >= list.Count) return false;
+        list[index] = gem;
+        OnGemsChanged?.Invoke(player);
+        return true;
+    }
+
+    /// <summary>보관함의 index번째 보석을 꺼낸다 (없으면 None)</summary>
+    public GemType TakeStored(PlayerController player, int index)
+    {
+        var list = Stored(player);
+        if (index < 0 || index >= list.Count) return GemType.None;
+        var gem = list[index];
+        list.RemoveAt(index);
+        OnGemsChanged?.Invoke(player);
+        return gem;
     }
 
     // ── 조회 ─────────────────────────────────────────────────
@@ -248,28 +313,42 @@ public class SkillGemManager : MonoBehaviour
 
     // ── 보석 얻기 ─────────────────────────────────────────────
 
+    /// <summary>스테이지 보상: 플레이어마다 무작위 보석 하나를 보관함에 넣는다</summary>
+    public IEnumerator StageRewardRoutine() => RewardRoutine();
+
+    /// <summary>전투 보상 (지금은 스테이지 보상과 같다)</summary>
+    public IEnumerator CombatRewardRoutine() => RewardRoutine();
+
     /// <summary>
-    /// 스테이지 보상: 플레이어마다 보석을 하나씩 골라 자기 스킬에 박는다 (한 명씩 차례로).
-    /// 모두 박을 때까지 끝나지 않는다
+    /// 플레이어마다 무작위 보석 하나를 보관함에 넣는다 (박는 것은 상점의 보석함에서).
+    /// 보관함이 가득이면 보관함의 보석 하나와 바꾸거나 넘기는 창을 띄운다 (한 명씩 차례로)
     /// </summary>
-    public IEnumerator StageRewardRoutine()
+    IEnumerator RewardRoutine()
     {
         var players = new List<PlayerController>(PlayerController.All);
-        bool many = players.Count > 1;
         foreach (var player in players)
         {
             if (player == null) continue;
+            var gem = (GemType)UnityEngine.Random.Range(1, 5);
+
+            if (StoreGem(player, gem))
+            {
+                SoundManager.Instance.PlaySFXPitch("SFX/Gen_Buff", 1.1f, 0.7f);
+                if (FloatingTextManager.Instance != null)
+                    FloatingTextManager.Instance.ShowItemEffect($"보석 획득: {GemName(gem)} ({GetStored(player).Count}/{_storageSize})", GemColor(gem), player.transform.position);
+                continue;
+            }
+
             bool done = false;
-            string who = many ? $"{player.name}: " : "";
-            UIGemSocket.Open(player, GemType.None, $"{who}스테이지 보상: 보석을 하나 골라 스킬에 박으세요", false, _ => done = true);
+            UIGemSocket.OpenFullStorage(player, gem, _ => done = true);
             yield return new WaitUntil(() => done);
         }
     }
 
-    /// <summary>정해진 보석을 이 플레이어의 스킬에 박는 창을 연다 (상점). onDone(true) = 박음, false = 취소</summary>
-    public void OpenSocket(PlayerController player, GemType gem, Action<bool> onDone)
+    /// <summary>보관함 창을 연다: 보관한 보석을 골라 원하는 스킬에 박는다 (닫을 때까지 여러 번)</summary>
+    public void OpenStorage(PlayerController player, Action onClosed = null)
     {
-        UIGemSocket.Open(player, gem, $"{GemName(gem)}을(를) 박을 스킬을 고르세요", true, onDone);
+        UIGemSocket.OpenStorage(player, onClosed);
     }
 
     // ── 이름·색·아이콘 ───────────────────────────────────────

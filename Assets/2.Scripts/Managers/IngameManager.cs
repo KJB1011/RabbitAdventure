@@ -115,8 +115,9 @@ public class IngameManager : MonoBehaviour
     /// <summary>플레이어가 실제로 피해를 입었을 때 (PlayerController.DamageTaken이 부른다)</summary>
     public void NotifyPlayerHit(PlayerController player) => _playerHitInNode = true;
 
-    [Tooltip("스테이지 보스를 잡은 뒤 보석 보상 창이 뜨기까지 기다리는 시간")]
+    [Tooltip("전투를 끝낸 뒤 보석 보상을 받기까지 기다리는 시간")]
     [SerializeField] float _masteryChoiceDelay = 0.8f;
+    [SerializeField] bool _combatGemReward = true; // 일반 전투·중간 보스를 끝낼 때도 보석 고르기 창 (넘기기 가능)
 
     public bool _isBattle = false;
     public int _maxDamageInNode = 0;
@@ -470,6 +471,12 @@ public class IngameManager : MonoBehaviour
             yield return new WaitForSeconds(_masteryChoiceDelay); // 마지막 적이 쓰러지는 모습을 잠깐 보여준다
             yield return StartCoroutine(SkillGemManager.Instance.StageRewardRoutine());
         }
+        // 그 밖의 전투(일반 전투·중간 보스)를 끝내도 무작위 보석을 하나 받는다
+        else if (isBattle && _combatGemReward && _currentIndex + 1 < _nodes.Length && SkillGemManager.Instance != null)
+        {
+            yield return new WaitForSeconds(_masteryChoiceDelay);
+            yield return StartCoroutine(SkillGemManager.Instance.CombatRewardRoutine());
+        }
 
         // 쓰러진 플레이어는 노드를 클리어하면 일어나서 함께 출구 포털로 간다
         ReviveDownedPlayers();
@@ -778,14 +785,14 @@ public class IngameManager : MonoBehaviour
         manager.Acquire(artifact);
     }
 
-    // 보석 하나를 박는 창을 연다 (상점에서 산 것처럼)
+    // 보석 하나를 보관함에 넣는다 (상점에서 산 것처럼)
     public void DebugGiveGem(Defines.GemType gem)
     {
         if (SkillGemManager.Instance == null) { Debug.LogWarning("[Debug] SkillGemManager가 씬에 없습니다"); return; }
-        SkillGemManager.Instance.OpenSocket(_player, gem, null);
+        if (!SkillGemManager.Instance.StoreGem(_player, gem)) Debug.LogWarning("[Debug] 보관함이 가득 찼습니다");
     }
 
-    // 스테이지 보상 창 (보석 4개 중 하나 고르기)
+    // 스테이지 보상 (무작위 보석 하나를 보관함에)
     public void DebugStageGemReward()
     {
         if (SkillGemManager.Instance == null) { Debug.LogWarning("[Debug] SkillGemManager가 씬에 없습니다"); return; }

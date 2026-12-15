@@ -55,7 +55,7 @@ public class UIShop : MonoBehaviour
             var gem = (GemType)(i + 1);
             _gemSlots[i].SetupGem(
                 gem, gems != null ? gems.GemIcon(gem) : null, SkillGemManager.GemName(gem),
-                $"{SkillGemManager.GemSummary(gem)}\n스킬에 박으면 그 스킬이 강해집니다.\n같은 보석 3개를 박으면 강화가 붙습니다.",
+                $"{SkillGemManager.GemSummary(gem)}\n사면 보관함에 들어갑니다 (보석함에서 스킬에 박기).\n같은 보석 3개를 박으면 강화가 붙습니다.",
                 _gemPrice, OnPurchased);
         }
     }
