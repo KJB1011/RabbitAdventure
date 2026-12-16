@@ -360,6 +360,7 @@ MonoBehaviour:
   _laserDuration: 3
   _laserTurnSpeed: 22
   _laserLength: 25
+  _laserGrowSpeed: 7
   _laserWidth: 0.18
   _laserOrigin: {x: 0, y: 0.5}
   _eruptWaves: 2

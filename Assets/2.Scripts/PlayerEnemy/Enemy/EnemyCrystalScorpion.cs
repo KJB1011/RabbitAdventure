@@ -36,6 +36,8 @@ public class EnemyCrystalScorpion : EnemyController
     [Tooltip("레이저가 표적 쪽으로 도는 속도 (초당 각도)")]
     [SerializeField] float _laserTurnSpeed = 22f;
     [SerializeField] float _laserLength = 25f;
+    [Tooltip("레이저 끝이 뻗어 나가는 속도 (초당 거리). 쏘는 순간 화면 끝까지 닿지 않고 점점 뻗어 온다")]
+    [SerializeField] float _laserGrowSpeed = 7f;
     [SerializeField] float _laserWidth = 0.18f;
     [SerializeField] Vector2 _laserOrigin = new Vector2(0f, 0.5f); // 몸 중심에서 레이저가 나오는 곳
 
@@ -184,6 +186,7 @@ public class EnemyCrystalScorpion : EnemyController
         FacePlayer();
         Vector2 Origin() => (Vector2)transform.position + new Vector2(CharSprite != null && CharSprite.flipX ? -_laserOrigin.x : _laserOrigin.x, _laserOrigin.y);
 
+        _beamLength = _laserLength; // 경고선은 끝까지 보여 준다
         // 경고: 처음 방향으로 얇은 선 (조준하는 동안 표적을 따라간다)
         Vector2 dir = ((Vector2)target.transform.position - Origin()).normalized;
         var warn = MakeBeam("LaserWarn", _laserWidth * 0.35f, new Color(CrystalColor.r, CrystalColor.g, CrystalColor.b, 0.5f));
@@ -209,8 +212,10 @@ public class EnemyCrystalScorpion : EnemyController
 
         t = 0f;
         float sparkTimer = 0f;
+        _beamLength = 0f;
         while (t < _laserDuration)
         {
+            _beamLength = Mathf.Min(_laserLength, _beamLength + _laserGrowSpeed * Time.deltaTime);
             // 표적이 쓰러졌으면 남은 플레이어 중 다시 고른다
             if (target == null || !target.IsAlive) target = Target;
             if (target != null)
@@ -254,6 +259,8 @@ public class EnemyCrystalScorpion : EnemyController
         Destroy(glow.gameObject);
     }
 
+    float _beamLength; // 지금 레이저가 뻗어 있는 길이
+
     LineRenderer MakeBeam(string name, float width, Color color)
     {
         var go = new GameObject(name);
@@ -275,13 +282,13 @@ public class EnemyCrystalScorpion : EnemyController
         if (line == null) return;
         line.widthMultiplier = width;
         line.SetPosition(0, origin);
-        line.SetPosition(1, origin + dir * _laserLength);
+        line.SetPosition(1, origin + dir * _beamLength);
     }
 
     // 레이저 선 위에 있는 플레이어에게 피해 (무적 시간이 있어서 매 프레임 불러도 한 번씩만 맞는다)
     void HurtAlongBeam(Vector2 origin, Vector2 dir)
     {
-        foreach (var hit in Physics2D.CircleCastAll(origin, _laserWidth * 0.5f, dir, _laserLength))
+        foreach (var hit in Physics2D.CircleCastAll(origin, _laserWidth * 0.5f, dir, _beamLength))
         {
             if (!hit.collider.CompareTag("PlayerHitbox")) continue;
             var player = hit.collider.GetComponentInParent<PlayerController>();
