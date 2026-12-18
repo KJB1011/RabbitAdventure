@@ -15,6 +15,23 @@ public class RememberManager : MonoBehaviour
     [Tooltip("검은 화면 위에 띄울 로딩 글씨 (_uiBlackOut의 자식). 비워 두면 검은 화면만 보인다")]
     [SerializeField] TMPro.TMP_Text _loadingText;
     [SerializeField] string _loadingBaseText = "불러오는 중";
+
+    [Header("로딩 화면 꾸미기")]
+    [Tooltip("로딩 중에 깡총깡총 뛰는 토끼 (_uiBlackOut의 자식). 비워 두면 안 보인다")]
+    [SerializeField] UnityEngine.UI.Image _loadingRabbit;
+    [Tooltip("로딩 토끼 그림 후보 (무작위로 하나)")]
+    [SerializeField] Sprite[] _loadingRabbitSprites;
+    [Tooltip("로딩 중에 보여줄 팁 글씨 (_uiBlackOut의 자식)")]
+    [SerializeField] TMPro.TMP_Text _tipText;
+    [SerializeField, TextArea] string[] _tips =
+    {
+        "보스 체력이 절반 아래로 내려가면 패턴이 더 거세져요.",
+        "같은 보석 3개를 한 스킬에 박으면 스킬이 강화돼요.",
+        "보관함은 3칸뿐! 필요 없는 보석은 과감하게 넘겨요.",
+        "한 번도 맞지 않고 전투를 끝내면 보너스 골드를 받아요.",
+        "대쉬 중에는 탄막을 통과할 수 있어요.",
+        "상점의 보석함에서 언제든 보석을 박을 수 있어요.",
+    };
     public static RememberManager Instance { get; private set; }
 
     public string _nickname { get; set; }
@@ -134,6 +151,44 @@ public class RememberManager : MonoBehaviour
     void SetLoadingText(bool on)
     {
         if (_loadingText != null) _loadingText.gameObject.SetActive(on);
+        SetLoadingDecor(on);
+    }
+
+    // 로딩 토끼는 제자리에서 깡총깡총, 팁은 무작위 한 줄
+    void SetLoadingDecor(bool on)
+    {
+        if (_loadingRabbit != null)
+        {
+            var t = _loadingRabbit.rectTransform;
+            t.DOKill();
+            _loadingRabbit.gameObject.SetActive(on);
+            if (on)
+            {
+                if (_loadingRabbitSprites != null && _loadingRabbitSprites.Length > 0)
+                    _loadingRabbit.sprite = _loadingRabbitSprites[Random.Range(0, _loadingRabbitSprites.Length)];
+                t.localScale = Vector3.one;
+                var hop = DOTween.Sequence().SetUpdate(true).SetLink(t.gameObject);
+                hop.Append(t.DOScale(new Vector3(1.12f, 0.85f, 1f), 0.08f));                       // 웅크리고
+                hop.Append(t.DOScale(new Vector3(0.92f, 1.1f, 1f), 0.1f));                         // 쭉 펴며
+                hop.Join(t.DOAnchorPosY(40f, 0.22f).SetRelative().SetEase(Ease.OutQuad));          // 뛰어올랐다가
+                hop.Append(t.DOAnchorPosY(-40f, 0.2f).SetRelative().SetEase(Ease.InQuad));         // 내려온다
+                hop.Join(t.DOScale(Vector3.one, 0.2f));
+                hop.AppendInterval(0.05f);
+                hop.SetLoops(-1);
+            }
+        }
+
+        if (_tipText != null)
+        {
+            _tipText.DOKill();
+            _tipText.gameObject.SetActive(on);
+            if (on && _tips != null && _tips.Length > 0)
+            {
+                _tipText.text = "TIP. " + _tips[Random.Range(0, _tips.Length)];
+                _tipText.alpha = 0f;
+                _tipText.DOFade(1f, 0.6f).SetUpdate(true);
+            }
+        }
     }
 
     public void FadeOutBlack()

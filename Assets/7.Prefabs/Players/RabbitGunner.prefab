@@ -6687,6 +6687,7 @@ MonoBehaviour:
   _critRate: 20
   _critDamageRate: 2
   _rangeMultiplier: 1
+  _attackSpeed: 1
   _mainSkillCooldownDuration: 0.5
   _subSkillCooldownDuration: 2
   _superSkillCooldownDuration: 8

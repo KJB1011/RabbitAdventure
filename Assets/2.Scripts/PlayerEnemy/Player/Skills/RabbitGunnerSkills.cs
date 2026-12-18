@@ -12,7 +12,7 @@ using static Defines;
 ///   특수기 : 남은 총알을 0.15초 간격으로 빠르게 전부 쏜다 (기본기와 같은 방식, 쌍권총 중에는 2배 빠르게)
 ///   필살기 : 쌍권총 — 즉시 재장전 + 10초 동안 탄창 2배, 기본기 쿨타임 절반
 /// 남은 총알은 스킬칸 옆 탄환 줄(UIAmmoBar)로 보여준다.
-/// 공격범위 증가(아티팩트)는 총잡이에게 연사속도 증가로 적용된다 (FireRateScale).
+/// 공격범위는 총잡이에게 탄 굵기·폭발 반경·산탄 사거리로 적용되고 (ShotRadius, RangeFor), 공격속도는 연사 간격을 줄인다 (FireRateScale).
 ///
 /// 기본기 강화 (SkillGemManager에서 같은 보석 3개를 박으면 ApplyUpgrade로 켠다)
 ///   확장 탄창 : 6발 → 10발, 재장전 2초 → 2.5초
@@ -49,7 +49,7 @@ public class RabbitGunnerSkills : CharacterSkills
     [SerializeField] float _reloadTime = 2f;
     [SerializeField] float _damageRate = 1f;           // 100%
     [SerializeField] float _maxRange = 40f;            // 사실상 무제한 (화면 끝까지)
-    [Tooltip("기본기 에메랄드: 범위 보너스 1당 탄 반지름 (보석이 없으면 가는 선 판정)")]
+    [Tooltip("범위 보너스 1당 탄 반지름 (공격범위·에메랄드가 없으면 가는 선 판정)")]
     [SerializeField] float _gemShotRadiusPerRange = 1.5f;
 
     [Header("특수기 (속사)")]
@@ -308,17 +308,17 @@ public class RabbitGunnerSkills : CharacterSkills
         }
     }
 
-    // 총잡이에게 공격범위는 의미가 없으므로, 공격범위 증가(아티팩트)는 연사속도 증가로 바꿔 적용한다
-    // (공격범위 +40% → 기본기 쿨타임·특수기 발사 간격 ÷1.4)
-    // 보석(에메랄드)은 특수기·필살기는 연사속도로, 기본기는 탄 크기로 적용된다 (BasicShotRadius)
-    float FireRateScale(SKILL skill) => 1f / Mathf.Max(0.1f, skill == SKILL.MAIN ? Player.RangeMultiplier : Player.RangeFor(skill));
-    float BasicShotRadius => Mathf.Max(0f, Player.GemRangeRate(SKILL.MAIN) - 1f) * _gemShotRadiusPerRange;
+    // 공격범위(아티팩트) × 에메랄드: 총알은 굵어지고, 폭발·산탄은 넓어진다
+    // 공격속도: 기본기는 PlayerController가 쿨타임에 적용하고, 특수기 속사·필살기 개틀링 간격은 여기서 줄인다
+    float FireRateScale => 1f / Mathf.Max(0.1f, Player.AttackSpeed);
+    static SKILL SkillOf(AttackType type) => type switch { AttackType.Super => SKILL.SUPER, AttackType.Special => SKILL.SPECIAL, AttackType.Dash => SKILL.SUB, _ => SKILL.MAIN };
+    float ShotRadius(SKILL skill) => Mathf.Max(0f, Player.RangeFor(skill) - 1f) * _gemShotRadiusPerRange;
     // 탄이 커진 만큼 궤적도 굵게
-    float BasicTracerScale => 1f + BasicShotRadius * 3f;
-    float AirstrikeRadius => _airstrikeRadius * Player.GemRangeRate(SKILL.SPECIAL);
-    float AirstrikeBlastRadius => _airstrikeBlastRadius * Player.GemRangeRate(SKILL.SPECIAL);
+    float TracerScale(SKILL skill) => 1f + ShotRadius(skill) * 3f;
+    float AirstrikeRadius => _airstrikeRadius * Player.RangeFor(SKILL.SPECIAL);
+    float AirstrikeBlastRadius => _airstrikeBlastRadius * Player.RangeFor(SKILL.SPECIAL);
 
-    public override float BasicCooldownScale => (_isDual ? _dualCooldownScale : 1f) * FireRateScale(SKILL.MAIN);
+    public override float BasicCooldownScale => _isDual ? _dualCooldownScale : 1f;
 
     // 차지샷 모으는 중·특수기 속사 중에도 총이 커서를 따라간다
     public override bool KeepAimingWhileAttacking => true;
@@ -402,9 +402,9 @@ public class RabbitGunnerSkills : CharacterSkills
             forceCrit = quick,
             incendiary = incendiary,
             type = type,
-            radius = type == AttackType.Basic ? BasicShotRadius : 0f,
+            radius = ShotRadius(SkillOf(type)),
         };
-        float tracerScale = type == AttackType.Basic ? BasicTracerScale : 1f;
+        float tracerScale = TracerScale(SkillOf(type));
         // 기본기 강화(유도탄): 차지샷이 아닌 탄은 커서에 가장 가까운 적을 쫓아가는 빠른 유도탄
         if (_hasHomingShot && !charged)
         {
@@ -448,7 +448,7 @@ public class RabbitGunnerSkills : CharacterSkills
         var hitEnemies = new HashSet<EnemyBase>();
         var hitChests = new HashSet<ChestObject>();
         var hits = shot.radius > 0f
-            ? Physics2D.CircleCastAll(muzzle, shot.radius, aim, range) // 굵은 탄 (기본기 에메랄드)
+            ? Physics2D.CircleCastAll(muzzle, shot.radius, aim, range) // 굵은 탄 (공격범위·에메랄드)
             : Physics2D.RaycastAll(muzzle, aim, range);
         foreach (var hit in hits)
         {
@@ -480,7 +480,7 @@ public class RabbitGunnerSkills : CharacterSkills
             turnRate = _homingTurnRate,
             lifeTime = 1.5f,
             trailTime = 0.15f,
-            trailWidth = (quick ? 0.14f : 0.09f) * BasicTracerScale,
+            trailWidth = (quick ? 0.14f : 0.09f) * TracerScale(SKILL.MAIN),
             bodyColor = shot.incendiary ? new Color(1f, 0.55f, 0.3f) : new Color(0.8f, 0.95f, 1f),
             trailHead = shot.incendiary ? new Color(1f, 0.6f, 0.25f) : (quick ? Color.white : new Color(0.7f, 0.92f, 1f)),
             trailTail = shot.incendiary ? new Color(1f, 0.3f, 0.1f) : new Color(0.3f, 0.6f, 1f),
@@ -597,7 +597,7 @@ public class RabbitGunnerSkills : CharacterSkills
             float t = _pelletCount > 1 ? (float)i / (_pelletCount - 1) : 0.5f;
             float angle = (baseAngle + Mathf.Lerp(-_pelletSpread * 0.5f, _pelletSpread * 0.5f, t)) * Mathf.Deg2Rad;
             Vector2 dir = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
-            Vector2 end = CastShot(muzzle, dir, _pelletRange * Player.GemRangeRate(SKILL.SUB), shot);
+            Vector2 end = CastShot(muzzle, dir, _pelletRange * Player.RangeFor(SKILL.SUB), shot);
             ShowTracer(muzzle, end, 0.8f, null, 1f, i == _pelletCount / 2); // 섬광은 가운데 한 번만
         }
         SoundManager.Instance.PlaySFXPitch("SFX/Gen_Gunshot", 0.6f);
@@ -638,7 +638,7 @@ public class RabbitGunnerSkills : CharacterSkills
         VFXManager.Instance.Play("ExplosionSmallVFX", pos);
         SoundManager.Instance.PlaySFX("SFX/AreaDamage", 0.7f);
         var hitEnemies = new HashSet<EnemyBase>();
-        foreach (var col in Physics2D.OverlapCircleAll(pos, _bombRadius * Player.GemRangeRate(SKILL.SUB)))
+        foreach (var col in Physics2D.OverlapCircleAll(pos, _bombRadius * Player.RangeFor(SKILL.SUB)))
         {
             if (col.TryGetComponent(out EnemyHitbox _))
             {
@@ -901,7 +901,7 @@ public class RabbitGunnerSkills : CharacterSkills
         _ => RapidRoutine(false),
     };
 
-    float RapidInterval => _rapidInterval * (_isDual ? _dualRapidScale : 1f) * FireRateScale(SKILL.SUPER);
+    float RapidInterval => _rapidInterval * (_isDual ? _dualRapidScale : 1f) * FireRateScale;
 
     PooledVFX _overdriveFx;
 
@@ -1057,7 +1057,7 @@ public class RabbitGunnerSkills : CharacterSkills
 
     // 바닥에 까는 범위 표시 그림 (반지름 _grenadeRadius에 맞춘 크기)
     SpriteRenderer MakeAreaSprite(string name, Sprite sprite, Vector2 pos, int sortingLayerId, int order, Color color)
-        => MakeAreaSprite(name, sprite, pos, sortingLayerId, order, color, _grenadeRadius * Player.GemRangeRate(SKILL.SUPER));
+        => MakeAreaSprite(name, sprite, pos, sortingLayerId, order, color, _grenadeRadius * Player.RangeFor(SKILL.SUPER));
 
     // 바닥에 까는 범위 표시 그림 (반지름 radius에 맞춘 크기)
     SpriteRenderer MakeAreaSprite(string name, Sprite sprite, Vector2 pos, int sortingLayerId, int order, Color color, float radius)
@@ -1141,7 +1141,7 @@ public class RabbitGunnerSkills : CharacterSkills
 
         var hitEnemies = new HashSet<EnemyBase>();
         var hitChests = new HashSet<ChestObject>();
-        foreach (var col in Physics2D.OverlapCircleAll(to, _grenadeRadius * Player.GemRangeRate(SKILL.SUPER)))
+        foreach (var col in Physics2D.OverlapCircleAll(to, _grenadeRadius * Player.RangeFor(SKILL.SUPER)))
         {
             if (col.TryGetComponent(out EnemyHitbox _))
             {
@@ -1261,7 +1261,7 @@ public class RabbitGunnerSkills : CharacterSkills
         // 커서 위치의 아주 좁은 범위만
         var hitEnemies = new HashSet<EnemyBase>();
         var hitChests = new HashSet<ChestObject>();
-        foreach (var col in Physics2D.OverlapCircleAll(point, _sniperRadius * Player.GemRangeRate(SKILL.SPECIAL)))
+        foreach (var col in Physics2D.OverlapCircleAll(point, _sniperRadius * Player.RangeFor(SKILL.SPECIAL)))
         {
             if (col.TryGetComponent(out EnemyHitbox _))
             {
@@ -1369,7 +1369,7 @@ public class RabbitGunnerSkills : CharacterSkills
         while (_gatlingFireTimer <= 0f)
         {
             Fire(false, free: true, spread: _gatlingSpread, rateScale: _gatlingDamageRate * SpecialMul, type: AttackType.Special);
-            _gatlingFireTimer += _gatlingInterval * FireRateScale(SKILL.SPECIAL);
+            _gatlingFireTimer += _gatlingInterval * FireRateScale;
         }
     }
 

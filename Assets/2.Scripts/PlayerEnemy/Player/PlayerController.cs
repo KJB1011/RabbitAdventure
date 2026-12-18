@@ -88,6 +88,8 @@ public class PlayerController : MonoBehaviour
     [SerializeField] float _critRate;
     [SerializeField] float _critDamageRate;
     [SerializeField] float _rangeMultiplier = 1.0f; // PlayerAttack에서 이동
+    [Tooltip("공격속도 배율 (1 = 그대로). 기본기 쿨타임을 이 값으로 나눈다")]
+    [SerializeField] float _attackSpeed = 1.0f;
 
     [Header("쿨다운 (초)")]
     [SerializeField] float _mainSkillCooldownDuration = 0.5f;
@@ -151,6 +153,7 @@ public class PlayerController : MonoBehaviour
     public event System.Action OnDashEnded;                          // 대쉬 이동이 끝난 순간 (도착 지점에서)
     public event System.Action<EnemyBase, AttackType> OnAttackHit;   // 맞은 적 + 공격 종류
     public event System.Action OnRangeChanged;                       // 공격범위가 바뀐 순간
+    public event System.Action OnDamaged;                            // 피해를 입은 순간 (막거나 무적이면 오지 않는다)
 
     // "이 위치에 맞으면 확정 치명타" 조건들 (아티팩트: 칼끝 일격). 하나라도 true면 치명타
     readonly System.Collections.Generic.List<System.Func<Vector2, bool>> _critRules = new();
@@ -167,6 +170,7 @@ public class PlayerController : MonoBehaviour
     public float RangeMultiplier => _rangeMultiplier;
 
     public float RangeMul => _rangeMultiplier;
+    public float AttackSpeed => _attackSpeed;
 
     // ── 스킬 보석 (SkillGemManager) ──────────────────────────
     static SkillGemManager Gems => SkillGemManager.Instance;
@@ -177,7 +181,8 @@ public class PlayerController : MonoBehaviour
     public string CharacterId { get; set; }
 
     // 사파이어: 기본기는 공격 속도, 나머지는 쿨타임 감소
-    float MainCdDuration => _mainSkillCooldownDuration / (1f + GemSpeed(SKILL.MAIN));
+    // 공격속도(아티팩트)도 기본기 쿨타임을 나눈다
+    float MainCdDuration => _mainSkillCooldownDuration / (1f + GemSpeed(SKILL.MAIN)) / Mathf.Max(0.1f, _attackSpeed);
     float SubCdDuration => _subSkillCooldownDuration * (1f - GemSpeed(SKILL.SUB));
     float SuperCdDuration => _superSkillCooldownDuration * (1f - GemSpeed(SKILL.SUPER));
     float SpecialCdDuration => _specialSkillCooldownDuration * (1f - GemSpeed(SKILL.SPECIAL));
@@ -599,6 +604,12 @@ public class PlayerController : MonoBehaviour
         OnRangeChanged?.Invoke(); // 공격범위에 따라 효과가 바뀌는 아티팩트(돋보기 안경)용
     }
 
+    /// <summary>공격속도 증가 (0.2 = +20%). 빼려면 음수</summary>
+    public void AddAttackSpeed(float amount)
+    {
+        _attackSpeed += amount;
+    }
+
     public void AddCritRate(float amount)
     {
         _critRate += amount;
@@ -690,6 +701,7 @@ public class PlayerController : MonoBehaviour
         _hp--;
         _hpTxt.text = _hp.ToString();
         if (IngameManager.Instance != null) IngameManager.Instance.NotifyPlayerHit(this); // 노 히트 보너스 판정
+        OnDamaged?.Invoke();
 
         SoundManager.Instance?.PlaySFX("SFX/Hit");
         FloatingTextManager.Instance.ShowDamage(transform.position);

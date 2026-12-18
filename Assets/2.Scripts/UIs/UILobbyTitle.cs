@@ -13,6 +13,12 @@ public class UILobbyTitle : MonoBehaviour
     [SerializeField] GameObject _uiOptionWindow;
     [SerializeField] GameObject _uiModeSelectWindow;   // 싱글플레이 / 멀티플레이 고르는 창
     [SerializeField] TMPro.TMP_Text _modeNoticeText;    // "준비 중이에요" 같은 안내 (비워 둬도 됨)
+    [Tooltip("메뉴 창 위의 글자 로고 (등장할 때 통통 튀어나온다)")]
+    [SerializeField] RectTransform _logo;
+
+    [Header("버튼 등장")]
+    [SerializeField] float _buttonPopDelay = 0.6f;
+    [SerializeField] float _buttonPopInterval = 0.08f;
 
     [Header("페이지 전환 설정")]
     [SerializeField] float _slideOffset = 800f;
@@ -32,8 +38,35 @@ public class UILobbyTitle : MonoBehaviour
         _uiModeSelectWindow.SetActive(false);
         if (_modeNoticeText != null) _modeNoticeText.alpha = 0f;
 
+        // 모든 버튼에 마우스를 올리면 반응하는 연출을 붙인다
+        foreach (var button in FindObjectsByType<UnityEngine.UI.Button>(FindObjectsInactive.Include, FindObjectsSortMode.None))
+            if (!button.TryGetComponent(out UIButtonJuice _)) button.gameObject.AddComponent<UIButtonJuice>();
+
         SoundManager.Instance.FadeInBGM("BGM/LobbyBGM", 3f);
         StartEffect();
+    }
+
+    // 창 안의 버튼들이 하나씩 통통 튀어나온다
+    void PopButtons(GameObject window, float delay)
+    {
+        int i = 0;
+        foreach (var button in window.GetComponentsInChildren<UnityEngine.UI.Button>())
+        {
+            var t = button.transform;
+            t.DOKill();
+            t.localScale = Vector3.zero;
+            t.DOScale(Vector3.one, 0.35f).SetDelay(delay + _buttonPopInterval * i++).SetEase(Ease.OutBack).SetLink(button.gameObject);
+        }
+    }
+
+    void PopLogo(float delay)
+    {
+        if (_logo == null) return;
+        _logo.DOKill();
+        _logo.localScale = Vector3.zero;
+        _logo.localRotation = Quaternion.Euler(0f, 0f, -8f);
+        _logo.DOScale(Vector3.one, 0.6f).SetDelay(delay).SetEase(Ease.OutBack).SetLink(_logo.gameObject);
+        _logo.DOLocalRotate(Vector3.zero, 0.8f).SetDelay(delay).SetEase(Ease.OutElastic).SetLink(_logo.gameObject);
     }
 
     public void StartEffect()
@@ -46,6 +79,8 @@ public class UILobbyTitle : MonoBehaviour
         Sequence seq = DOTween.Sequence();
         seq.Append(titleLogo.DOAnchorPos(new Vector2(400, 0), 1.0f).SetEase(Ease.OutBounce));
         seq.Join(_titleCanvas.DOFade(1, 1.5f).SetDelay(0.5f));
+        PopLogo(0.5f);
+        PopButtons(_uiStart, _buttonPopDelay + 0.3f);
         seq.OnComplete(() =>
         {
             titleLogo.DOLocalMoveY(10, 2.0f)
@@ -95,6 +130,7 @@ public class UILobbyTitle : MonoBehaviour
         RectTransform target = targetUI.GetComponent<RectTransform>();
         target.anchoredPosition = _startOrigin + Vector2.down * _slideOffset;
         target.gameObject.SetActive(true);
+        PopButtons(targetUI, _inDuration * 0.5f);
 
         target.DOAnchorPos(_startOrigin, _inDuration)
               .SetEase(_inEase)
@@ -106,6 +142,7 @@ public class UILobbyTitle : MonoBehaviour
         RectTransform target = targetUI.GetComponent<RectTransform>();
         target.anchoredPosition = _startOrigin + Vector2.up * _slideOffset;
         target.gameObject.SetActive(true);
+        PopButtons(targetUI, _inDuration * 0.5f);
 
         target.DOAnchorPos(_startOrigin, _inDuration)
               .SetEase(_inEase)
