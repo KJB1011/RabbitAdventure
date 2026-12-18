@@ -6,7 +6,7 @@ using UnityEngine;
 /// <summary>
 /// 2스테이지 중간보스: 수정 여왕 (자수정 나방).
 /// 맵에 공명 수정이 하나라도 서 있으면 보호막 때문에 피해를 받지 않는다 (맞아도 숫자·아티팩트 발동 없음).
-/// 수정을 모두 부수면 보호막이 깨지고 잠시 비틀거린다 (딜 타임) → 끝날 무렵 충격파 → 수정이 다시 자란다.
+/// 수정을 모두 부수면 보호막이 깨지고 잠시 비틀거린다 (딜 타임) → 끝날 무렵 충격파 → 잠시 보호막 없이 싸운 뒤 수정이 다시 자란다.
 /// 보호막이 있을 때 패턴: 공명 그물 (수정끼리 잇는 레이저 + 부채꼴 탄) → 자수정 비 → 공명 파동 (수정마다 퍼지는 탄)
 /// 체력이 절반 아래로 내려가면 쉬는 시간이 줄고 자수정 비가 늘어난다.
 /// </summary>
@@ -25,7 +25,7 @@ public class EnemyCrystalQueen : EnemyController
 
     [Header("공명 수정 · 보호막")]
     [SerializeField] int _crystalCount = 3;
-    [SerializeField] int _crystalHp = 1500;
+    [SerializeField] int _crystalHp = 900;
     [SerializeField] float _crystalHitRadius = 0.6f;
     [SerializeField] float _crystalScale = 1.8f;
     [Tooltip("공명 수정이 자랄 수 있는 자리 (이 중에서 서로 떨어진 곳을 고른다)")]
@@ -37,6 +37,8 @@ public class EnemyCrystalQueen : EnemyController
     [SerializeField] float _crystalMinGap = 3.5f;
     [SerializeField] float _shieldRadius = 1.6f;
     [SerializeField] float _crystalGrowTime = 0.8f;
+    [Tooltip("딜 타임이 끝난 뒤 공명 수정이 다시 자라기까지 (그동안은 보호막 없이 패턴을 쓴다)")]
+    [SerializeField] float _crystalRegrowDelay = 8f;
 
     [Header("딜 타임 (보호막이 깨진 뒤)")]
     [SerializeField] float _staggerTime = 6f;
@@ -83,6 +85,7 @@ public class EnemyCrystalQueen : EnemyController
     Tween _punch;
     bool _shielded;
     bool _staggered;
+    bool _webActive;    // 공명 그물 패턴 중
     int _patternIndex;
     float _nextBlockFx;
     Vector3 _spriteBaseScale;
@@ -269,6 +272,7 @@ public class EnemyCrystalQueen : EnemyController
     IEnumerator StaggerRoutine()
     {
         _staggered = true;
+        _webActive = false;
         SetShield(false);
         EnemyFx.Shatter(transform.position, _shardSprite, Mat, Layer, Color.white, 14, 1.2f);
         SoundManager.Instance.PlaySFXPitch("SFX/Gen_MagicBurst", 0.7f, 1f);
@@ -309,9 +313,18 @@ public class EnemyCrystalQueen : EnemyController
         yield return new WaitForSeconds(0.5f);
 
         _staggered = false;
-        yield return GrowCrystals();
+        StartCoroutine(RegrowCrystalsLater());
         yield return new WaitForSeconds(0.6f);
         yield return Loop();
+    }
+
+    // 보호막 없이 잠시 싸우다가 공명 수정을 다시 키운다 (패턴과 함께 돈다)
+    IEnumerator RegrowCrystalsLater()
+    {
+        yield return new WaitForSeconds(_crystalRegrowDelay);
+        while (_webActive) yield return null; // 그물 레이저가 켜진 동안 수정이 생기면 경고 없이 레이저가 이어지므로 끝날 때까지 기다린다
+        if (IsDead) yield break;
+        yield return GrowCrystals();
     }
 
     // 충격파: 고리가 퍼지고 둘레에 수정이 솟았다 깨진다
@@ -348,6 +361,7 @@ public class EnemyCrystalQueen : EnemyController
     // 살아 있는 수정끼리 (하나뿐이면 수정과 여왕을) 레이저로 잇는다. 쏘는 동안 여왕은 부채꼴 탄을 쏜다
     IEnumerator PatternWeb()
     {
+        _webActive = true;
         FacePlayer();
         Punch(0.12f, 0.4f);
         SoundManager.Instance.PlaySFX("SFX/Telegraph", SoundManager.Instance.SFXVolume, _webWarnTime);
@@ -402,6 +416,7 @@ public class EnemyCrystalQueen : EnemyController
         }
         DestroyBeams(core);
         DestroyBeams(glow);
+        _webActive = false;
     }
 
     List<(Vector2 a, Vector2 b)> WebPairs()

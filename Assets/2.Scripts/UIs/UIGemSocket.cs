@@ -8,7 +8,7 @@ using static Defines;
 /// <summary>
 /// 보석함 창. 씬에 미리 두지 않고 열 때 코드로 만든다 (UIRunResult와 같은 방식).
 /// 위: 보관함 칸 (보관한 보석을 골라서) / 아래: 스킬 4개 (고른 보석을 박는다).
-/// - OpenStorage: 상점의 보석함 버튼. "닫기"를 누를 때까지 여러 개 박을 수 있다.
+/// - OpenStorage: Tab(하단 상태 패널) 또는 상점의 보석함 버튼. "닫기"나 Tab을 누를 때까지 여러 개 박을 수 있다.
 /// - OpenFullStorage: 보상으로 보석을 얻었는데 보관함이 가득일 때. 새 보석이 위에 표시되고,
 ///   보관함 보석을 박아서 자리를 비우거나 (새 보석이 그 자리에 들어간다), 보관함 보석 하나와 바꾸거나, 넘긴다.
 /// 다른 보석이 박힌 스킬을 고르면 "기존 보석이 사라진다" 확인창을 띄운다.
@@ -61,6 +61,18 @@ public class UIGemSocket : MonoBehaviour
     public static void OpenFullStorage(PlayerController player, GemType gem, Action<bool> onDone)
     {
         Create().Build(player, gem, onDone);
+    }
+
+    /// <summary>
+    /// Tab으로 닫기: 확인창이 떠 있으면 확인창만 닫는다.
+    /// 보관함이 가득 차서 뜬 창(새 보석을 어떻게 할지 골라야 함)은 닫지 않는다
+    /// </summary>
+    public static void CloseByKey()
+    {
+        if (_instance == null || _instance._finished) return;
+        if (_instance._confirm != null) { _instance.CloseConfirm(); return; }
+        if (_instance._pending != GemType.None) return;
+        _instance.Finish(false);
     }
 
     static UIGemSocket Create()
@@ -296,8 +308,6 @@ public class UIGemSocket : MonoBehaviour
                 after = $"→ {SkillGemManager.GemName(_gem)} {next}/{max}  {Gems.StatText(_player, skill, _gem, next)}";
                 if (next >= max) after += $"\n<color=#FFD966>강화 획득: {upName}</color>\n<size=18>{(up != null ? up.description : "")}</size>";
                 else after += $"\n<color=#B8B8CC>{max}개: {upName}</color>";
-                if (Gems.WillReplace(_player, skill, _gem))
-                    after = $"<color=#FF8C73>교체: 기존 {SkillGemManager.GemName(cur)} {count}개{(Gems.GetChosen(_player, skill) != null ? "와 강화" : "")}가 사라져요</color>\n" + after;
             }
             var afterText = Text(row, 730, 10, w - 744, RowH - 20, after, 21, Color.white, TextAlignmentOptions.TopLeft);
             afterText.textWrappingMode = TextWrappingModes.Normal;
@@ -307,12 +317,11 @@ public class UIGemSocket : MonoBehaviour
 
     Sprite SkillIcon(int i)
     {
-        // 그 플레이어 캐릭터의 스킬칸 아이콘 → 이 화면에서 고른 캐릭터 데이터
-        Sprite icon = null;
-        var column = _player != null ? _player.GetComponentInChildren<UIPlayerSkill>(true) : null;
-        if (column != null) icon = column.GetIcon((SKILL)i);
+        // 캐릭터 데이터의 스킬 아이콘 → 그 플레이어 캐릭터의 스킬칸 아이콘 (하단 상태 패널과 같은 순서)
         var character = IngameManager.Instance != null ? IngameManager.Instance.CurrentCharacter : null;
-        if (icon == null && character != null) icon = character.GetSkillIcon(i);
+        Sprite icon = character != null ? character.GetSkillIcon(i) : null;
+        var column = icon == null && _player != null ? _player.GetComponentInChildren<UIPlayerSkill>(true) : null;
+        if (column != null) icon = column.GetIcon((SKILL)i);
         return icon;
     }
 
@@ -346,15 +355,15 @@ public class UIGemSocket : MonoBehaviour
         ol.effectColor = new Color(Warn.r, Warn.g, Warn.b, 0.8f);
         ol.effectDistance = new Vector2(3f, -3f);
 
-        Text(box, 0, 26, 760, 44, "보석 교체", 34, Warn, TextAlignmentOptions.Center, bold: true);
-        string msg = $"{SkillGemManager.SkillName(skill)}에 박힌 {SkillGemManager.GemName(cur)} {count}개" +
-                     (chosen != null ? $"와 강화 '{chosen.upgradeName}'" : "") +
-                     $"가 사라지고\n{SkillGemManager.GemName(_gem)}(으)로 바뀝니다. 교체할까요?";
+        Text(box, 0, 26, 760, 44, "정말 넣을까요?", 34, Warn, TextAlignmentOptions.Center, bold: true);
+        string msg = $"{SkillGemManager.SkillName(skill)}에는 이미 <color=#{ColorUtility.ToHtmlStringRGB(SkillGemManager.GemColor(cur))}>{SkillGemManager.GemName(cur)} {count}개</color>" +
+                     (chosen != null ? $"와 강화 '{chosen.upgradeName}'" : "") + "가 있어요.\n" +
+                     $"<color=#{ColorUtility.ToHtmlStringRGB(SkillGemManager.GemColor(_gem))}>{SkillGemManager.GemName(_gem)}</color>을(를) 넣으면 기존 보석은 사라져요.";
         var t = Text(box, 30, 86, 700, 120, msg, 25, Color.white, TextAlignmentOptions.Center);
         t.textWrappingMode = TextWrappingModes.Normal;
 
-        Button(box, 110, 226, 250, 64, "교체", new Color(0.8f, 0.35f, 0.3f), () => { CloseConfirm(); Socket(skill); });
-        Button(box, 400, 226, 250, 64, "취소", new Color(0.35f, 0.35f, 0.42f), CloseConfirm);
+        Button(box, 110, 226, 250, 64, "예", new Color(0.8f, 0.35f, 0.3f), () => { CloseConfirm(); Socket(skill); });
+        Button(box, 400, 226, 250, 64, "아니오", new Color(0.35f, 0.35f, 0.42f), CloseConfirm);
         box.localScale = Vector3.one * 0.9f;
         box.DOScale(1f, 0.15f).SetEase(Ease.OutBack).SetUpdate(true).SetTarget(this);
     }

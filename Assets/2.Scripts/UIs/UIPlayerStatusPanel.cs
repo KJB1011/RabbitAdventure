@@ -1,5 +1,4 @@
-﻿using DG.Tweening;
-using System.Collections.Generic;
+﻿using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -7,10 +6,8 @@ using UnityEngine.UI;
 
 /// <summary>
 /// 화면 왼쪽 아래 플레이어 상태 패널 (1P 기준, 화면 가로의 1/4 크기).
-///
-/// 접혔을 때: 이름 / 아티팩트 / 스킬 아이콘(쿨타임)
-/// 펼쳤을 때: 이름 / HP·공격력·공격범위·치명타 / 아티팩트 / 스킬 아이콘(쿨타임)
-/// Tab을 누를 때마다 펼침 ↔ 접힘. 아티팩트·스킬 아이콘에 마우스를 올리면 설명이 뜬다.
+/// 이름 / 아티팩트 / 스킬 아이콘(쿨타임·보석 게이지). 아티팩트·스킬 아이콘에 마우스를 올리면 설명이 뜬다.
+/// Tab을 누르면 보석함이 열리고, 한 번 더 누르면 닫힌다 (전투 중에는 열 수 없다).
 ///
 /// 멀티플레이를 고려해 플레이어 한 명당 패널 하나. 2P~4P는 이 패널을 복제해서 위치(앵커)만 바꾸면 된다.
 /// </summary>
@@ -31,28 +28,14 @@ public class UIPlayerStatusPanel : MonoBehaviour
     [Tooltip("순서 동일. 스킬 아이콘 아래의 보석 게이지 (박은 보석 수 / 3, Image Type: Filled, Horizontal). 없는 스킬은 비워 둔다")]
     [SerializeField] Image[] _skillMasteryFills = new Image[4];
 
-    [Header("펼쳐지는 부분 (스탯)")]
-    [SerializeField] LayoutElement _statsWrapper;    // 높이를 0 ↔ 내용 높이로 바꿔서 펼치고 접는다 (Rect Mask 2D로 넘치는 부분을 가림)
-    [SerializeField] RectTransform _statsContent;    // 스탯 글씨들이 들어 있는 곳 (Vertical Layout Group)
-    [SerializeField] TextMeshProUGUI _hpText;
-    [SerializeField] TextMeshProUGUI _atkText;
-    [SerializeField] TextMeshProUGUI _rangeText;
-    [SerializeField] TextMeshProUGUI _critText;
-
-    [Header("펼치기 설정")]
-    [SerializeField] Key _toggleKey = Key.Tab;
-    [SerializeField] float _toggleTime = 0.25f;
+    [Header("보석함")]
+    [SerializeField] Key _toggleKey = Key.Tab;   // 보석함 열기 / 닫기
+    [SerializeField] CanvasGroup _gemBoxHint;    // 패널 오른쪽 위 "보석함 [Tab]" 안내
 
     static readonly Color GemDoneColor = new Color(1f, 0.82f, 0.3f);   // 같은 보석 3개로 강화가 붙음 (금색)
 
-    bool _isExpanded;
-    Tween _toggleTween;
     readonly List<UITooltipTrigger> _artifactSlots = new();
-
-    // 스탯이 바뀌었을 때만 글씨를 다시 만든다 (매 프레임 문자열을 만들면 메모리 쓰레기가 생김)
-    int _lastHp = -1, _lastMaxHp = -1;
-    float _lastAtk = -1f, _lastRange = -1f, _lastCrit = -1f;
-    readonly int[] _lastCooldownSec = { -1, -1, -1, -1 }; // 쿨타임 숫자도 바뀔 때만 갱신
+    readonly int[] _lastCooldownSec = { -1, -1, -1, -1 }; // 쿨타임 숫자는 바뀔 때만 갱신 (매 프레임 문자열을 만들면 메모리 쓰레기가 생김)
 
     // ── 캐릭터별 스킬 아이콘·설명 ─────────────────────────────
     // 스킬 아이콘(= 쿨타임 그림자의 부모)의 그림과 설명창을 지금 캐릭터에 맞게 바꾼다.
@@ -146,7 +129,6 @@ public class UIPlayerStatusPanel : MonoBehaviour
 
     void Start()
     {
-        SetExpanded(false, instant: true);
         if (SkillGemManager.Instance != null)
             SkillGemManager.Instance.OnGemsChanged += HandleGemsChanged;
         // 에디터에서는 "3"처럼 미리보기 숫자를 넣어 디자인을 맞춰도 되고, 시작할 때 숨긴다
@@ -175,16 +157,11 @@ public class UIPlayerStatusPanel : MonoBehaviour
         var current = IngameManager.Instance != null ? IngameManager.Instance.CurrentCharacter : null;
         if (current != _appliedCharacter || _player != _appliedPlayer) ApplyCharacter();
 
-        // Tab: 펼침 ↔ 접힘 (전투 중에는 열 수 없고, 열려 있었다면 접는다)
+        // Tab: 보석함 열기 / 닫기
         bool inBattle = IngameManager.Instance != null && IngameManager.Instance._isBattle;
-        if (inBattle)
-        {
-            if (_isExpanded) SetExpanded(false);
-        }
-        else if (Keyboard.current != null && Keyboard.current[_toggleKey].wasPressedThisFrame)
-        {
-            SetExpanded(!_isExpanded);
-        }
+        if (Keyboard.current != null && Keyboard.current[_toggleKey].wasPressedThisFrame)
+            ToggleGemBox(inBattle);
+        if (_gemBoxHint != null) _gemBoxHint.alpha = inBattle ? 0.35f : 1f; // 전투 중에는 열 수 없다는 표시로 흐리게
 
         // 쿨타임 그림자 + 남은 시간 숫자
         SetCooldown(0, _player.MainSkillCooldownRatio, _player.MainSkillCooldownLeft);
@@ -205,9 +182,6 @@ public class UIPlayerStatusPanel : MonoBehaviour
                 fill.color = gemManager.GetChosen(_player, skill) != null ? GemDoneColor : SkillGemManager.GemColor(gemManager.GetGem(_player, skill));
             }
         }
-
-        if (_isExpanded)
-            RefreshStats(force: false);
 
         if (!inBattle) RefreshName(); // 연습방에서 닉네임을 바꿀 수 있으므로 (전투 중에는 바뀔 일이 없다)
     }
@@ -278,65 +252,19 @@ public class UIPlayerStatusPanel : MonoBehaviour
 #endif
     }
 
-    // ── 펼치기 / 접기 ─────────────────────────────────────────
+    // ── 보석함 (Tab) ─────────────────────────────────────────
 
-    public void SetExpanded(bool expand, bool instant = false)
+    void ToggleGemBox(bool inBattle)
     {
-        _isExpanded = expand;
-        if (_statsWrapper == null || _statsContent == null) return;
-
-        float targetHeight = 0f;
-        if (expand)
+        // 열려 있으면 닫는다 (보관함이 가득 차서 뜬 창은 고르기 전에 닫히지 않는다)
+        if (UIGemSocket.IsOpen)
         {
-            RefreshStats(force: true);
-            // 글씨를 채운 뒤 내용의 실제 높이를 바로 계산해서 목표 높이로 쓴다
-            LayoutRebuilder.ForceRebuildLayoutImmediate(_statsContent);
-            targetHeight = LayoutUtility.GetPreferredHeight(_statsContent);
-        }
-
-        _toggleTween?.Kill();
-        if (instant)
-        {
-            _statsWrapper.preferredHeight = targetHeight;
+            UIGemSocket.CloseByKey();
             return;
         }
-
-        // 높이를 부드럽게 바꾼다 → 패널 전체가 위로 "튀어나오듯" 늘어난다
-        // (게임이 멈춘 상태에서도 열 수 있게 SetUpdate(true))
-        _toggleTween = DOTween.To(() => _statsWrapper.preferredHeight,
-                                  h => _statsWrapper.preferredHeight = h,
-                                  targetHeight, _toggleTime)
-                              .SetEase(expand ? Ease.OutBack : Ease.InCubic)
-                              .SetUpdate(true);
-    }
-
-    // ── 스탯 ─────────────────────────────────────────────────
-
-    void RefreshStats(bool force)
-    {
-        if (_player == null) return;
-
-        if (force || _player.CurrentHp != _lastHp || _player.MaxHp != _lastMaxHp)
-        {
-            _lastHp = _player.CurrentHp;
-            _lastMaxHp = _player.MaxHp;
-            if (_hpText != null) _hpText.text = $"HP : {_lastHp} / {_lastMaxHp}";
-        }
-        if (force || !Mathf.Approximately(_player.Atk, _lastAtk))
-        {
-            _lastAtk = _player.Atk;
-            if (_atkText != null) _atkText.text = $"공격력 : {_lastAtk:F0}";
-        }
-        if (force || !Mathf.Approximately(_player.RangeMultiplier, _lastRange))
-        {
-            _lastRange = _player.RangeMultiplier;
-            if (_rangeText != null) _rangeText.text = $"공격범위 : {_lastRange:F1}";
-        }
-        if (force || !Mathf.Approximately(_player.CritRate, _lastCrit))
-        {
-            _lastCrit = _player.CritRate;
-            if (_critText != null) _critText.text = $"크리티컬 확률 : {_lastCrit:F0}%";
-        }
+        // 전투 중이거나 다른 창 때문에 움직일 수 없을 때는 열지 않는다
+        if (inBattle || SkillGemManager.Instance == null || _player == null || !_player.IsControllable) return;
+        SkillGemManager.Instance.OpenStorage(_player);
     }
 
     // ── 아티팩트 ─────────────────────────────────────────────

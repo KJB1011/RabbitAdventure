@@ -65,7 +65,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 8530889235992783434, guid: 86bce1219646a554ab1937cd6590d889, type: 3}
+  m_Sprite: {fileID: 21300000, guid: f9a0618920334063a7f234f4b67ff174, type: 3}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -502,7 +502,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: 5553918073550965805, guid: 7f39be8d9d73a8b4395d8250026b8ec3, type: 3}
+  m_Sprite: {fileID: 21300000, guid: ee262aa83e1c4901b325f037a81438f5, type: 3}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -6371,7 +6371,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_Sprite: {fileID: -6578280660335621614, guid: 7ef5417a694a94447b11e8ffad06bc3f, type: 3}
+  m_Sprite: {fileID: 21300000, guid: b93806225a234c9988be52f961b7d144, type: 3}
   m_Type: 0
   m_PreserveAspect: 0
   m_FillCenter: 1
@@ -6680,7 +6680,6 @@ MonoBehaviour:
   _hpTxt: {fileID: 9047481497415974421}
   _nameTxt: {fileID: 2492205514869096198}
   _speed: 5
-  _superChargeSpeedRate: 0.5
   _hp: 5
   _maxHp: 5
   _atk: 100

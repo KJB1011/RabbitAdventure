@@ -23,3 +23,8 @@ MonoBehaviour:
   - "\uBE60\uB974\uAC8C \uC774\uB3D9, \uC774\uB3D9 \uC911 \uBB34\uC801"
   - "\uD798\uC744 \uBAA8\uC544 \uC55E\uC744 \uD06C\uAC8C \uBCA4\uB2E4"
   - "\uD654\uBA74\uC758 \uBAA8\uB4E0 \uC801\uC744 \uBCA4\uB2E4"
+  skillIcons:
+  - {fileID: -4295039307428948894, guid: ea5ad826088a0b74dbf47f27299e4e15, type: 3}
+  - {fileID: 8530889235992783434, guid: 86bce1219646a554ab1937cd6590d889, type: 3}
+  - {fileID: -6578280660335621614, guid: 7ef5417a694a94447b11e8ffad06bc3f, type: 3}
+  - {fileID: 5553918073550965805, guid: 7f39be8d9d73a8b4395d8250026b8ec3, type: 3}
