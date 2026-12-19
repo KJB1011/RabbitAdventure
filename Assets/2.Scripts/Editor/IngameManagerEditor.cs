@@ -37,8 +37,12 @@ public class IngameManagerEditor : Editor
         if (GUILayout.Button($"골드 +{GoldAmount}"))
             manager.DebugAddGold(GoldAmount);
 
+        EditorGUILayout.BeginHorizontal();
         if (GUILayout.Button("2스테이지 포털 열기 (연습방)"))
-            manager.DebugOpenStageSkipPortal();
+            manager.DebugOpenStageSkipPortal(1);
+        if (GUILayout.Button("3스테이지 포털 열기 (연습방)"))
+            manager.DebugOpenStageSkipPortal(2);
+        EditorGUILayout.EndHorizontal();
 
         if (GUILayout.Button("무작위 아티팩트 얻기"))
             manager.DebugGiveRandomArtifact(FindAllArtifacts());

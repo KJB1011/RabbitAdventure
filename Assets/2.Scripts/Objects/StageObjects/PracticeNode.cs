@@ -5,7 +5,7 @@ using UnityEngine;
 /// 연습방 (게임 시작 전 준비하는 곳, 노드 0).
 /// - 가운데 위·아래: 허수아비 2개 (때리면 각각 DPS 측정)
 /// - 오른쪽 포털: 모든 플레이어가 머무르면 게임 시작 (= 이 노드 완료)
-/// - 오른쪽 포털 아래 (테스트용): IngameManager 디버그 버튼을 누르면 나타나고, 모든 플레이어가 머무르면 2스테이지부터 시작
+/// - 오른쪽 포털 아래 (테스트용): IngameManager 디버그 버튼을 누르면 나타나고, 모든 플레이어가 머무르면 고른 스테이지(2·3스테이지)부터 시작
 /// - 왼쪽 포털: 이 화면의 플레이어가 머무르면 캐릭터 선택 창 (인게임에 처음 들어왔을 때는 플레이어가 등장하기 전에 바로 열린다)
 /// 전투가 아니므로 골드는 쌓이지 않는다.
 /// </summary>
@@ -50,10 +50,18 @@ public class PracticeNode : NodeBase
     // ── 스테이지 바로가기 ─────────────────────────────────────
     bool _skipOpened; // 디버그 버튼으로 연 뒤인지 (캐릭터를 바꾸면 다시 열어 준다)
 
-    /// <summary>스테이지 바로가기 포털을 연다 (IngameManager 디버그 버튼). 연습방이 진행 중일 때만 열린다</summary>
-    public bool DebugOpenSkipPortal()
+    /// <summary>
+    /// 스테이지 바로가기 포털을 연다 (IngameManager 디버그 버튼). 연습방이 진행 중일 때만 열린다.
+    /// stage: 바로 갈 스테이지 (0부터, 1 = 2스테이지). 음수면 인스펙터에 정해 둔 스테이지
+    /// </summary>
+    public bool DebugOpenSkipPortal(int stage = -1)
     {
         if (!_isRunning || _stageSkipPortal == null) return false;
+        if (stage > 0)
+        {
+            _skipToStage = stage;
+            _skipLabel = $"머무르면 {stage + 1}스테이지로";
+        }
         _skipOpened = true;
         OpenSkipPortal();
         return true;

@@ -7,9 +7,11 @@ using UnityEngine.SceneManagement;
 
 /// <summary>
 /// 인게임내에서 게임의 전체적인 진행을 담당합니다.
-/// 스테이지마다 정해진 순서의 노드가 있고, 스테이지를 차례로 이어서 진행합니다 (4스테이지까지 늘릴 예정).
+/// 스테이지마다 정해진 순서의 노드가 있고, 스테이지를 차례로 이어서 진행합니다.
 ///   1스테이지: 연습방 → 전투 → 상자 → 전투 → 상자 → 중간보스(듀오) → 상점 → 보스
 ///   2스테이지: 상점 → 전투 → 전투 → 상자 → 중간보스 → 상자 → 보스
+///   3스테이지 (마지막): 상점 → 중간보스 → 상자 → 최종보스
+/// 마지막 스테이지의 보스까지 끝내면 결과창(클리어)을 띄운다.
 /// 내부에서는 모든 스테이지의 노드를 한 줄(_nodes)로 펼쳐서 쓰고, 스테이지가 바뀌는 노드 앞에서 타이틀을 띄운다.
 ///
 /// 여러 플레이어:
@@ -759,12 +761,17 @@ public class IngameManager : MonoBehaviour
     }
 
     // 번호(1부터, ArtifactManager의 전체 아티팩트 목록 순서)로 아티팩트를 얻는다
-    // 연습방에서 2스테이지로 바로 가는 포털을 연다 (출구 포털 아래쪽)
-    public void DebugOpenStageSkipPortal()
+    // 연습방에서 stage번째 스테이지(0부터)로 바로 가는 포털을 연다 (출구 포털 아래쪽)
+    public void DebugOpenStageSkipPortal(int stage)
     {
+        if (stage <= 0 || stage >= _stages.Length)
+        {
+            Debug.LogWarning($"[Debug] {stage + 1}스테이지가 없습니다 (스테이지 {_stages.Length}개)");
+            return;
+        }
         var practice = _nodes != null && _currentIndex < _nodes.Length ? _nodes[_currentIndex] as PracticeNode : null;
-        if (practice == null || !practice.DebugOpenSkipPortal())
-            Debug.LogWarning("[Debug] 연습방에 있을 때만 2스테이지 포털을 열 수 있습니다");
+        if (practice == null || !practice.DebugOpenSkipPortal(stage))
+            Debug.LogWarning($"[Debug] 연습방에 있을 때만 {stage + 1}스테이지 포털을 열 수 있습니다");
     }
 
     public void DebugGiveArtifact(int number)
