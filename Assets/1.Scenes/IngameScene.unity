@@ -32744,10 +32744,10 @@ MonoBehaviour:
   m_Script: {fileID: 11500000, guid: bccf97c5e73e7bc42ad0890ef566d59e, type: 3}
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::BossNode
-  _bossPrefab: {fileID: 0}
+  _bossPrefab: {fileID: 7302269988202185816, guid: 3374251e47e447dd9d5426547828366b, type: 3}
   _spawnPosition: {x: 0, y: 0, z: 0}
   _background: {fileID: 1577841937}
-  _bossBGColor: {r: 0.85, g: 0.72, b: 1, a: 1}
+  _bossBGColor: {r: 1, g: 0.8, b: 0.6, a: 1}
   _colorFadeTime: 3
 --- !u!1 &3300000301
 GameObject:
