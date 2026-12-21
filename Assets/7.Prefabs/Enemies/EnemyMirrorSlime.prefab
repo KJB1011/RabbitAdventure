@@ -351,11 +351,12 @@ MonoBehaviour:
   _splitVanishTime: 0.25
   _splitVolleys: 3
   _volleyInterval: 0.9
-  _fanCount: 5
+  _fanCount: 3
   _fanSpread: 50
   _fanSpeed: 6
   _blobCount: 3
   _blobFlightTime: 0.9
+  _blobFuseTime: 2
   _blobRadius: 1
   _blobBullets: 8
   _blobBulletSpeed: 4
@@ -363,7 +364,7 @@ MonoBehaviour:
   _hopDistance: 3
   _hopTime: 0.55
   _hopHitRadius: 0.9
-  _hopBullets: 10
+  _hopBullets: 6
   _hopBulletSpeed: 4.5
   _waterBall: {fileID: 21300000, guid: 3bfc69f32ecb41008d0ea8ad991983ad, type: 3}
   _waterDrop: {fileID: 21300000, guid: 32b809ec275947f1bdbcbdb8fc05fea6, type: 3}

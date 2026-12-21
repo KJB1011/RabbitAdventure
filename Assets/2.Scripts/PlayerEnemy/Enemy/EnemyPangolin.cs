@@ -154,7 +154,7 @@ public class EnemyPangolin : EnemyController
         yield return StartCoroutine(EntranceFromRight(_homePosition));
         // 땅을 내려찍으면 금 간 기둥이 솟는다
         Punch(0.15f, 0.4f);
-        SoundManager.Instance.PlaySFX("SFX/HeavyHit");
+        SoundManager.Instance.PlaySFX("SFX/Gen_Quake");
         IngameManager.Instance.ShakeCamera(0.2f, 0.15f);
         yield return RaisePillars(_pillarCount);
         yield return new WaitForSeconds(0.4f);
@@ -536,8 +536,8 @@ public class EnemyPangolin : EnemyController
     // ── 떨어지는 돌 ─────────────────────────────────────────────
     IEnumerator RockFall(Vector2 p, float warnTime)
     {
-        p.x = Mathf.Clamp(p.x, _arenaMin.x, _arenaMax.x);
-        p.y = Mathf.Clamp(p.y, _arenaMin.y, _arenaMax.y);
+        p.x = Mathf.Clamp(p.x, _arenaMin.x - 1f, _arenaMax.x + 1f); // 플레이어는 보스 이동 범위보다 바깥까지 갈 수 있다
+        p.y = Mathf.Clamp(p.y, _arenaMin.y - 0.7f, _arenaMax.y + 0.7f);
         _spawned.Add(EnemyFx.WarnCircle(p, _rockRadius, Dirt, Layer, warnTime));
 
         var rock = MakeSprite("FallingRock", _rockSprite, p + Vector2.up * 9f, Order + 4);
@@ -687,7 +687,7 @@ public class EnemyPangolin : EnemyController
         yield return new WaitForSeconds(0.4f);
         Punch(0.25f, 0.4f);
         VFXManager.Instance.Play("GroundHitVFX", transform.position);
-        SoundManager.Instance.PlaySFX("SFX/HeavyHit");
+        SoundManager.Instance.PlaySFX("SFX/Gen_Quake");
         IngameManager.Instance.ShakeCamera(0.4f, 0.22f);
 
         int count = Enraged ? _caveInRocksEnraged : _caveInRocks;

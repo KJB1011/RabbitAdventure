@@ -21,13 +21,15 @@ public class EnemyMirrorSlime : EnemyController
     [SerializeField] float _splitVanishTime = 0.25f;
     [SerializeField] int _splitVolleys = 3;
     [SerializeField] float _volleyInterval = 0.9f;
-    [SerializeField] int _fanCount = 5;
+    [SerializeField] int _fanCount = 3;
     [SerializeField] float _fanSpread = 50f;
     [SerializeField] float _fanSpeed = 6f;
 
     [Header("점액 방울")]
     [SerializeField] int _blobCount = 3;
     [SerializeField] float _blobFlightTime = 0.9f;
+    [Tooltip("땅에 떨어진 뒤 터지기까지")]
+    [SerializeField] float _blobFuseTime = 2f;
     [SerializeField] float _blobRadius = 1f;
     [SerializeField] int _blobBullets = 8;
     [SerializeField] float _blobBulletSpeed = 4f;
@@ -37,7 +39,7 @@ public class EnemyMirrorSlime : EnemyController
     [SerializeField] float _hopDistance = 3f;
     [SerializeField] float _hopTime = 0.55f;
     [SerializeField] float _hopHitRadius = 0.9f;
-    [SerializeField] int _hopBullets = 10;
+    [SerializeField] int _hopBullets = 6;
     [SerializeField] float _hopBulletSpeed = 4.5f;
 
     [Header("물 연출")]
@@ -194,12 +196,12 @@ public class EnemyMirrorSlime : EnemyController
 
         SoundManager.Instance.PlaySFXPitch("SFX/BulletFire", 0.6f, 0.7f);
         foreach (var t in targets) StartCoroutine(BlobRoutine(t));
-        yield return new WaitForSeconds(_blobFlightTime + 0.6f);
+        yield return new WaitForSeconds(_blobFlightTime + _blobFuseTime + 0.4f);
     }
 
     IEnumerator BlobRoutine(Vector2 target)
     {
-        var warn = WarnWater(target, _blobRadius, _blobFlightTime);
+        var warn = WarnWater(target, _blobRadius, _blobFlightTime + _blobFuseTime);
         _spawned.Add(warn);
 
         // 물덩이가 포물선으로 날아간다
@@ -215,7 +217,16 @@ public class EnemyMirrorSlime : EnemyController
         go.transform.DORotate(new Vector3(0f, 0f, 360f * (Random.value < 0.5f ? 1 : -1)), _blobFlightTime, RotateMode.FastBeyond360);
         yield return go.transform.DOJump(target, 3f, 1, _blobFlightTime).SetEase(Ease.Linear).WaitForCompletion();
 
-        if (go != null) Destroy(go);
+        // 떨어진 자리에서 부글부글 떨다가 터진다
+        if (go != null)
+        {
+            go.transform.DOKill();
+            go.transform.rotation = Quaternion.identity;
+            go.transform.DOScale(new Vector3(2.4f, 1.7f, 1f), 0.25f).SetLoops(-1, LoopType.Yoyo).SetEase(Ease.InOutSine);
+        }
+        yield return new WaitForSeconds(_blobFuseTime);
+
+        if (go != null) { go.transform.DOKill(); Destroy(go); }
         if (IsDead) yield break;
         EnemyFx.HurtPlayers(target, _blobRadius);
         SplashAt(target, _blobRadius);

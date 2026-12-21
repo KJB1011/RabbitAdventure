@@ -477,9 +477,13 @@ public class EnemyCrystalQueen : EnemyController
             // 세 번에 한 번은 플레이어 자리 (멀티면 그때마다 다른 플레이어일 수 있다), 나머지는 그 주변
             if (i % 3 == 0) ChooseTarget();
             Vector2 center = PlayerTF != null ? (Vector2)PlayerTF.position : Vector2.zero;
+            // 플레이어 자리는 그대로 노린다 (플레이어는 보스 이동 범위보다 바깥까지 갈 수 있다)
             Vector2 p = i % 3 == 0 ? center : center + Random.insideUnitCircle * 3.5f;
-            p.x = Mathf.Clamp(p.x, _arenaMin.x, _arenaMax.x);
-            p.y = Mathf.Clamp(p.y, _arenaMin.y, _arenaMax.y);
+            if (i % 3 != 0)
+            {
+                p.x = Mathf.Clamp(p.x, _arenaMin.x - 1f, _arenaMax.x + 1f);
+                p.y = Mathf.Clamp(p.y, _arenaMin.y - 0.7f, _arenaMax.y + 0.7f);
+            }
             StartCoroutine(RainOne(p));
             yield return new WaitForSeconds(_rainInterval);
         }

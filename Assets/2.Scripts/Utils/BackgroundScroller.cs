@@ -58,6 +58,9 @@ public class BackgroundScroller : MonoBehaviour
     /// <summary>원래 속도로 되돌린다 (time초에 걸쳐 감속).</summary>
     public void StopBoost(float time = 0.6f) => TweenBoost(0f, time, Ease.OutQuad);
 
+    /// <summary>원하는 만큼만 빠르게 흐르게 한다 (0 = 평소, 1 = StartBoost와 같은 최고 속도). 보스 추격전처럼 오래 흐를 때 사용</summary>
+    public void BoostTo(float amount, float time) => TweenBoost(Mathf.Max(0f, amount), time, Ease.InOutQuad);
+
     void TweenBoost(float target, float time, Ease ease)
     {
         _boostTween?.Kill();
