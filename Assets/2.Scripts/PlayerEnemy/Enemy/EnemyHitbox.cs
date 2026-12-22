@@ -52,7 +52,7 @@ public class EnemyHitbox : MonoBehaviour
         if(atkType == AttackType.Super) // SuperSkill: 휘두름 → 맞음 → 0.1초 뒤 플래시 + 멈춤 + 타격음
         {
             // 게임 전체가 아니라 맞은 적과 때린 플레이어의 동작만 잠깐 멈춘다 (멀티플레이 고려)
-            IngameManager.Instance.HitStop(0.1f, HeavyImpactDelay, "SFX/HeavyHit", owner.Anim, player.Anim);
+            IngameManager.Instance.HitStop(0.1f, HeavyImpactDelay, "SFX/Gen_SlashImpact", owner.Anim, player.Anim);
             IngameManager.Instance.Flash(_spriteRenderer, 0.1f, HeavyImpactDelay);
         }
         else

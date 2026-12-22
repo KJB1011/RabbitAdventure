@@ -73,6 +73,14 @@ public class PlayerAttack : MonoBehaviour
     public float LastReach { get; private set; }
     public void SetBasicStyle(BasicStyle style) => _basicStyle = style;
 
+    /// <summary>마지막 기본기의 무게 (1 = 보통, 3연타 막타·초승달은 더 무겁다). 적중 섬광의 굵기용</summary>
+    public float SwingPower { get; private set; } = 1f;
+    /// <summary>마지막 기본기가 벤 방향 (적중 섬광의 각도용)</summary>
+    public Vector2 SlashDirection { get; private set; } = Vector2.up;
+    [Header("기본기 연출")]
+    [SerializeField] float _swingAngleJitter = 12f; // 벨 때마다 이펙트가 기우는 최대 각도
+    bool _swingFlip; // 벨 때마다 좌우를 바꾼다
+
 
     /// <summary>
     /// 노드 전환 시 진행 중인 공격을 즉시 중단합니다.
@@ -98,7 +106,7 @@ public class PlayerAttack : MonoBehaviour
             // 소리는 같은 칼 소리라도 음높이(pitch)를 바꿔서 기술마다 다르게 들리게 한다
             case BasicStyle.Thrust:
                 yield return Swing(_thrustDistance * m, _thrustSize * m, _thrustDamageRate,
-                                   "ThrustVFX", m, "SFX/Player_Sword", 1.35f);   // 높고 날카롭게
+                                   "ThrustVFX", m, "SFX/Player_Sword", 1.35f, thrust: true);   // 높고 날카롭게
                 break;
 
             case BasicStyle.TripleSlash:
@@ -112,16 +120,18 @@ public class PlayerAttack : MonoBehaviour
                 yield return new WaitForSeconds(_tripleFinishDelay);
                 float s = _tripleFinishScale;
                 yield return Swing(_baseAttackDistance * m * (1f + (s - 1f) * 0.6f), _defaultColSize * m * s,
-                                   _tripleFinishDamageRate, "SwordVFX", m * s, "SFX/Player_SwordOneSlash", 1f);
+                                   _tripleFinishDamageRate, "SwordVFX", m * s, "SFX/Player_SwordOneSlash", 1f, power: 1.8f);
                 break;
 
             case BasicStyle.Crescent:
                 yield return Swing(_crescentDistance * m, _crescentSize * m, _crescentDamageRate,
-                                   "CrescentVFX", m, "SFX/Player_StrongSword", 0.85f); // 묵직하게
+                                   "CrescentVFX", m, "SFX/Player_StrongSword", 0.85f, power: 2f); // 묵직하게
                 break;
 
             case BasicStyle.SwordWave:
                 // 근접 판정 없이 검기만 날린다 (판정은 PlayerProjectile이 직접)
+                SwingPower = 1f;
+                SlashDirection = transform.up;
                 SoundManager.Instance.PlaySFXPitch("SFX/Player_SwordOneSlash", 1.25f);
                 var wave = VFXManager.Instance.Play("SwordWaveVFX", transform.position + transform.right * (0.6f * m), transform.rotation);
                 if (wave != null && wave.TryGetComponent(out PlayerProjectile proj))
@@ -142,7 +152,8 @@ public class PlayerAttack : MonoBehaviour
     }
 
     // 한 번 베기: 판정을 잠깐 켜고 이펙트·소리를 낸다. 켜져 있는 동안의 데미지 배율을 플레이어에게 알려준다
-    IEnumerator Swing(float distance, Vector2 size, float damageRate, string vfxId, float vfxScale, string sfx, float pitch)
+    IEnumerator Swing(float distance, Vector2 size, float damageRate, string vfxId, float vfxScale, string sfx, float pitch,
+                      float power = 1f, bool thrust = false)
     {
         if (_owner != null) _owner.SetBasicHitRate(damageRate);
 
@@ -152,10 +163,19 @@ public class PlayerAttack : MonoBehaviour
         _attackArea.offset = new Vector2(distance, 0f);
         _attackArea.size = size;
         LastReach = distance + size.x * 0.5f;
+
+        // 연출: 벨 때마다 각도와 좌우를 바꾼다 (판정은 그대로). 찌르기는 곧게 나가야 하므로 바꾸지 않는다
+        float tilt = thrust ? 0f : UnityEngine.Random.Range(-_swingAngleJitter, _swingAngleJitter);
+        _swingFlip = !_swingFlip;
+        SwingPower = power;
+        SlashDirection = thrust ? (Vector2)transform.right
+                                : (Vector2)(Quaternion.Euler(0f, 0f, tilt + (_swingFlip ? 25f : -25f)) * transform.up);
+
         _attackArea.enabled = true; // 끄고 다시 켜면 같은 적도 다시 맞는다 (3연타)
 
         SoundManager.Instance.PlaySFXPitch(sfx, pitch);
-        var vfx = VFXManager.Instance.Play(vfxId, (Vector2)_attackAreaPos.position, transform.rotation);
+        Quaternion vfxRotation = transform.rotation * Quaternion.Euler(!thrust && _swingFlip ? 180f : 0f, 0f, tilt);
+        var vfx = VFXManager.Instance.Play(vfxId, (Vector2)_attackAreaPos.position, vfxRotation);
         if (vfx != null) vfx.transform.localScale = Vector3.one * vfxScale;
 
         yield return new WaitForSeconds(_basicActiveTime);
