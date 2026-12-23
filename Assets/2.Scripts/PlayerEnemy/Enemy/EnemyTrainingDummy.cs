@@ -11,6 +11,7 @@ public class EnemyTrainingDummy : EnemyController
 {
     [Header("허수아비")]
     [SerializeField] TextMeshPro _dpsText;       // 머리 위 글씨 (월드 공간)
+    protected TextMeshPro DpsText => _dpsText;
     [SerializeField] float _resetAfter = 5f;     // 이만큼 안 맞으면 초기화
     [SerializeField] float _minDuration = 1f;    // 첫 타 직후 DPS가 과하게 튀지 않도록 최소 측정 시간
 
@@ -61,7 +62,7 @@ public class EnemyTrainingDummy : EnemyController
         }
     }
 
-    void Update()
+    protected virtual void Update()
     {
         if (!_isMeasuring) return;
 

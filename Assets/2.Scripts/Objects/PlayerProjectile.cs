@@ -13,12 +13,15 @@ public class PlayerProjectile : MonoBehaviour
 {
     [SerializeField] SpriteRenderer _sprite;
     [SerializeField] float _fadeTime = 0.1f;   // 다 날아간 뒤 사라지는 시간
+    [SerializeField] float _easeTimeRate = 1.5f; // easeOut일 때 비행 시간 배율 (끝에서 느려지는 구간이 보이게)
 
     PlayerController _owner;
     Vector2 _dir;
     float _speed, _range, _radius, _damageRate, _launchEmpower;
     float _traveled;
     bool _isFlying;
+    bool _easeOut;
+    float _elapsed, _duration;
     AttackType? _notifyType;
     System.Action<EnemyBase, Vector2> _onHit; // 적을 맞혔을 때 추가 연출 (영검 해방 검기)
 
@@ -28,8 +31,10 @@ public class PlayerProjectile : MonoBehaviour
 
     /// <param name="damageRate">기본 공격력의 몇 배인지 (0.7 = 70%)</param>
     /// <param name="notifyType">적중 알림을 보낼 공격 종류 (null이면 알리지 않음 — 탄막 반사처럼 한꺼번에 많이 날릴 때)</param>
+    /// <param name="easeOut">true면 빠르게 출발해서 끝으로 갈수록 느려진다 (날아가는 거리는 같다)</param>
     public void Launch(PlayerController owner, Vector2 dir, float speed, float range, float radius, float damageRate,
-                       AttackType? notifyType = AttackType.Basic, System.Action<EnemyBase, Vector2> onHit = null)
+                       AttackType? notifyType = AttackType.Basic, System.Action<EnemyBase, Vector2> onHit = null,
+                       bool easeOut = false)
     {
         _notifyType = notifyType;
         _onHit = onHit;
@@ -41,6 +46,9 @@ public class PlayerProjectile : MonoBehaviour
         _damageRate = damageRate;
         _launchEmpower = owner != null ? owner.AttackEmpowerRate : 1f; // 쏜 순간의 "다음 공격 강화"를 기억
         _traveled = 0f;
+        _easeOut = easeOut;
+        _elapsed = 0f;
+        _duration = Mathf.Max(0.01f, range / Mathf.Max(0.01f, speed) * _easeTimeRate);
         _isFlying = true;
         _hitEnemies.Clear();
         _hitChests.Clear();
@@ -57,11 +65,17 @@ public class PlayerProjectile : MonoBehaviour
         if (!_isFlying) return;
 
         float step = _speed * Time.deltaTime;
+        if (_easeOut)
+        {
+            _elapsed += Time.deltaTime;
+            float left = 1f - Mathf.Clamp01(_elapsed / _duration);
+            step = _range * (1f - left * left * left) - _traveled; // Ease Out Cubic
+        }
         transform.position += (Vector3)(_dir * step);
         _traveled += step;
         HitAround();
 
-        if (_traveled >= _range)
+        if (_easeOut ? _elapsed >= _duration : _traveled >= _range)
         {
             _isFlying = false;
             if (_sprite != null) _sprite.DOFade(0f, _fadeTime);

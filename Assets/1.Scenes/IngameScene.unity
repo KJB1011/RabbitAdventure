@@ -27415,6 +27415,8 @@ MonoBehaviour:
   _dummies:
   - {fileID: 87327462}
   - {fileID: 87327472}
+  _attackDummyPrefab: {fileID: 998278982233813543, guid: 9a32bf784b5cf652d5683933941d5bf1, type: 3}
+  _attackDummyPos: {x: -3, y: 2.6}
   _startPortal: {fileID: 478700707}
   _characterPortal: {fileID: 342255672}
   _characterSelect: {fileID: 1126613331}

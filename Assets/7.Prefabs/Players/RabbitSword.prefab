@@ -1461,8 +1461,8 @@ MonoBehaviour:
   _shieldReflectMax: 5
   _shieldReflectRate: 0.2
   _shieldSprite: {fileID: 21300000, guid: 25df8704d10ad5e4aba22efb2a3b5ca6, type: 3}
-  _chargeStageTime: 0.5
-  _chargeMaxHold: 1.6
+  _chargeStageTime: 0.75
+  _chargeMaxHold: 2.1
   _chargeDamage:
   - 5
   - 9
@@ -1492,7 +1492,7 @@ MonoBehaviour:
   _flashStanceTime: 0.2
   _flashMaxTargets: 6
   _flashSlashCount: 3
-  _flashSlashInterval: 0.07
+  _flashSlashInterval: 0.1
   _flashSlashRate: 6
   _flashFinishRate: 12
   _skyRiseTime: 0.25

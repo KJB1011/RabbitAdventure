@@ -43,6 +43,8 @@ public class RabbitSwordSkills : CharacterSkills
 
     [Header("회피기 강화: 연속 도약")]
     [SerializeField] int _upgradedDashCharges = 2;
+    [SerializeField] float _dashHasteBonus = 0.3f;      // 회피 후 공격 속도 증가 (비율)
+    [SerializeField] float _dashHasteTime = 2f;         // 지속 시간 (다시 회피하면 처음부터)
 
     [Header("회피기 강화: 도약의 일격")]
     [SerializeField] float _dashEmpowerBonus = 0.3f;    // 다음 공격 데미지 +30%
@@ -62,8 +64,8 @@ public class RabbitSwordSkills : CharacterSkills
 
     // ── 특수기 ──
     [Header("특수기 강화: 모아베기")]
-    [SerializeField] float _chargeStageTime = 0.5f;      // 한 단계 모으는 시간
-    [SerializeField] float _chargeMaxHold = 1.6f;        // 이 시간이 지나면 떼지 않아도 자동으로 벤다
+    [SerializeField] float _chargeStageTime = 0.75f;     // 한 단계 모으는 시간
+    [SerializeField] float _chargeMaxHold = 2.1f;        // 이 시간이 지나면 떼지 않아도 자동으로 벤다
     [SerializeField] float[] _chargeDamage = { 5f, 9f, 15f };     // 단계별 데미지 배율 (500% / 900% / 1500%)
     [SerializeField] float[] _chargeRange = { 1f, 1.3f, 1.6f };   // 단계별 범위 배율
 
@@ -99,7 +101,9 @@ public class RabbitSwordSkills : CharacterSkills
     [SerializeField] float _flashStanceTime = 0.2f;
     [SerializeField] int _flashMaxTargets = 6;
     [SerializeField] int _flashSlashCount = 3;           // 적마다 베는 횟수
-    [SerializeField] float _flashSlashInterval = 0.07f;
+    [SerializeField] float _flashMoveTime = 0.05f;       // 적을 가로질러 지나가는 시간
+    [SerializeField] float _flashSlashInterval = 0.1f;   // 지나간 뒤 다음 베기까지
+    [SerializeField] float _flashPassDistance = 1.7f;    // 적을 지나쳐서 멈추는 거리
     [SerializeField] float _flashSlashRate = 6f;
     [SerializeField] float _flashFinishRate = 12f;       // 마지막 X자 베기 (화면의 모든 적)
 
@@ -118,7 +122,8 @@ public class RabbitSwordSkills : CharacterSkills
     [Header("필살기 강화: 영검 해방")]
     [SerializeField] float _bladeChargeTime = 0.5f;
     [SerializeField] float _bladeDuration = 8f;
-    [SerializeField] float _bladeWaveRate = 1f;          // 기본기마다 나가는 검기
+    [SerializeField] float _bladeWaveRate = 1f;          // 기본기를 쓸 때 나가는 검기
+    [SerializeField] float _bladeWaveCooldown = 1f;      // 검기 내부 쿨타임
     [Tooltip("검기에 보너스로 붙는 필살기 피해의 비율")]
     [SerializeField] float _bladeSpecialShare = 0.03f;
     [SerializeField] float _bladeWaveSpeed = 14f;
@@ -148,11 +153,13 @@ public class RabbitSwordSkills : CharacterSkills
     {
         base.Awake();
         Player.OnAttackHit += OnBasicHitFx;
+        Player.Attack.OnSwing += OnSwingFx;
     }
 
     void OnDestroy()
     {
         if (Player != null) Player.OnAttackHit -= OnBasicHitFx;
+        if (Player != null && Player.Attack != null) Player.Attack.OnSwing -= OnSwingFx;
         ClearSpecialTemp();
     }
 
@@ -182,6 +189,46 @@ public class RabbitSwordSkills : CharacterSkills
         Vector2 pos = enemy.transform.position;
         StartCoroutine(SlashLine(pos - half, pos + half, 0.05f * power, 0.15f, SlashBlue));
     }
+
+    // 기본기를 휘두른 순간의 추가 연출 (찌르기·초승달. 3연타 막타도 찌르기 모양으로 온다)
+    void OnSwingFx(BasicStyle shape, Vector2 size, float power)
+    {
+        if (!isActiveAndEnabled) return;
+        Vector2 origin = Player.Attack.transform.position;
+        Vector2 dir = Player.Attack.transform.right;
+        Vector2 side = new Vector2(-dir.y, dir.x);
+        float reach = Player.Attack.LastReach;
+
+        if (shape == BasicStyle.Thrust)
+        {
+            // 가운데 굵은 빛줄기 + 칼끝으로 모이는 양옆 바람선 + 칼끝에서 튀는 입자
+            Vector2 tail = origin + dir * Mathf.Max(0.3f, reach - size.x);
+            Vector2 tip = origin + dir * (reach + 0.3f);
+            StartCoroutine(SlashLine(tail, tip, 0.1f * power, 0.18f, SlashBlue));
+            for (int s = -1; s <= 1; s += 2)
+                StartCoroutine(SlashLine(tail + side * (size.y * 0.55f * s), tip + side * (size.y * 0.12f * s) - dir * 0.4f,
+                                         0.03f * power, 0.16f, SlashBlue));
+            PlaySpark(tip, dir);
+            if (power > 1.5f) // 3연타 막타
+            {
+                StartCoroutine(RingFx(null, 0.2f, 0.9f, 0.1f, 0.22f, SlashBlue, tip));
+                StartCoroutine(SwingShake(0.06f));
+            }
+        }
+        else if (shape == BasicStyle.Crescent)
+        {
+            // 겹겹이 남는 초승달 잔광 + 앞으로 튀는 입자
+            StartCoroutine(ArcFx(origin, dir, reach * 0.97f, 125f, 0.26f, 0.32f, SlashBlue));
+            StartCoroutine(ArcFx(origin, dir, reach * 0.86f, 105f, 0.12f, 0.24f, Color.white));
+            StartCoroutine(ArcFx(origin, dir, reach * 0.68f, 85f, 0.07f, 0.2f, SlashBlue));
+            PlaySpark(origin + dir * (reach * 0.85f), dir);
+            StartCoroutine(SwingShake(0.05f));
+        }
+    }
+
+    // 흰 입자를 dir 쪽으로 튀긴다 (파티클 원뿔은 +Z로 뿜으므로 +Z를 dir로 돌린다)
+    static void PlaySpark(Vector2 pos, Vector2 dir)
+        => VFXManager.Instance.Play("DashSparkVFX", pos, Quaternion.LookRotation(dir, Vector3.back));
 
     // ── 특수기 ───────────────────────────────────────────────
     public override IEnumerator SuperRoutine()
@@ -380,6 +427,7 @@ public class RabbitSwordSkills : CharacterSkills
     // ── 회피기 (강화: 질풍베기·연속 도약·도약의 일격·방패 돌진) ──
     public override bool OverridesDash => _hasBlink;
     public override IEnumerator DashOverrideRoutine() => BlinkRoutine();
+    public override string DashStartVfx => null; // 먼지 대신 흰 입자 (방향이 정해지는 OnDashAim에서)
     public override void OnDashStarted(Vector2 startPos) => OnDashBegin();
     // 거리·시간 배율과 OnDashAim·OnDashMoving·OnDashFinished는 아래 "회피기 강화"에
 
@@ -405,7 +453,7 @@ public class RabbitSwordSkills : CharacterSkills
     // ══ 강화 (같은 보석 3개로 켜진다) ══════════════════════════════
 
     // 고른 강화
-    bool _hasGale, _hasDashEmpower, _hasBlink, _hasShield;
+    bool _hasGale, _hasDashEmpower, _hasBlink, _hasShield, _hasDoubleDash;
     SuperStyle _superStyle = SuperStyle.Normal;
     SpecialStyle _specialStyle = SpecialStyle.Normal;
 
@@ -456,7 +504,7 @@ public class RabbitSwordSkills : CharacterSkills
 
             // 회피기
             case SkillUpgradeType.DashGale: _hasGale = true; break;
-            case SkillUpgradeType.DashDoubleCharge: Player.SetMaxDashCharges(_upgradedDashCharges); break;
+            case SkillUpgradeType.DashDoubleCharge: _hasDoubleDash = true; Player.SetMaxDashCharges(_upgradedDashCharges); break;
             case SkillUpgradeType.DashEmpower: _hasDashEmpower = true; break;
             case SkillUpgradeType.DashBlink: _hasBlink = true; break;
             case SkillUpgradeType.DashShield: _hasShield = true; break;
@@ -501,7 +549,7 @@ public class RabbitSwordSkills : CharacterSkills
                 break;
 
             case SkillUpgradeType.DashGale: _hasGale = false; break;
-            case SkillUpgradeType.DashDoubleCharge: Player.ResetMaxDashCharges(1); break;
+            case SkillUpgradeType.DashDoubleCharge: _hasDoubleDash = false; EndDashHaste(); Player.ResetMaxDashCharges(1); break;
             case SkillUpgradeType.DashEmpower: _hasDashEmpower = false; SetDashEmpowerReady(false); break;
             case SkillUpgradeType.DashBlink: _hasBlink = false; break;
             case SkillUpgradeType.DashShield: _hasShield = false; break;
@@ -536,6 +584,8 @@ public class RabbitSwordSkills : CharacterSkills
         StopAllCoroutines();
         _isParrying = false;
         _dashFxOn = false;
+        EndDashHaste();
+        UnlockFlashFacing();
         EndSpiritBlade(finish: false);
         ClearSpecialTemp();
         ClearAttached(ref _chargeGlow);
@@ -690,7 +740,42 @@ public class RabbitSwordSkills : CharacterSkills
         if (_dashFxOn && _hasGale) GaleCutFx(_dashFxStart, transform.position);
         _dashFxOn = false;
         if (_hasDashEmpower) SetDashEmpowerReady(true);
+        if (_hasDoubleDash) StartDashHaste();
         if (_hasShield) HideShield();
+    }
+
+    // ── 회피기 강화: 연속 도약 (회피 후 잠시 공격 속도 증가) ──
+    bool _hasteOn;          // 켜져 있는 동안만 공격 속도를 올려 둔다 (겹쳐서 쌓이지 않게)
+    float _hasteUntil, _hasteAmount;
+    Vector2 _hasteGhostPos;
+
+    void StartDashHaste()
+    {
+        _hasteUntil = Time.time + _dashHasteTime;
+        _hasteGhostPos = transform.position;
+        StartCoroutine(RingFx(transform, 0.3f, 1f, 0.07f, 0.25f, SlashBlue));
+        if (_hasteOn) return;
+        _hasteOn = true;
+        _hasteAmount = _dashHasteBonus;
+        Player.AddAttackSpeed(_hasteAmount);
+    }
+
+    void EndDashHaste()
+    {
+        if (!_hasteOn) return;
+        _hasteOn = false;
+        Player.AddAttackSpeed(-_hasteAmount);
+    }
+
+    // 빨라진 동안 움직이면 옅은 잔상이 따라온다
+    void UpdateDashHaste()
+    {
+        if (!_hasteOn) return;
+        if (Time.time >= _hasteUntil) { EndDashHaste(); return; }
+        Vector2 pos = transform.position;
+        if (Vector2.Distance(_hasteGhostPos, pos) < 0.7f) return;
+        StartCoroutine(Afterimage(_hasteGhostPos, 0.2f, 0.25f));
+        _hasteGhostPos = pos;
     }
 
     // ── 회피기 강화: 방패 돌진 ──────────────────────────────
@@ -702,8 +787,9 @@ public class RabbitSwordSkills : CharacterSkills
     /// <summary>대쉬 방향이 정해진 순간 (PlayerController.DashRoutine) — 방패를 그 방향 앞에 든다</summary>
     public override void OnDashAim(Vector2 dir)
     {
-        if (!_hasShield) return;
         _dashDir = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector2.right;
+        PlaySpark(transform.position, -_dashDir); // 박차고 나가는 반대쪽으로 흰 입자
+        if (!_hasShield) return;
         _shieldReflected = 0;
         ShowShield();
         SoundManager.Instance.PlaySFXPitch("SFX/Gen_ChargeStep", 0.6f, 0.7f); // 방패 드는 "쿵"
@@ -929,7 +1015,6 @@ public class RabbitSwordSkills : CharacterSkills
                 bool full = stage >= _chargeDamage.Length;
                 StartCoroutine(RingFx(transform, 0.4f, 1f + 0.4f * stage, 0.08f, 0.25f, full ? SlashGold : SlashBlue));
                 if (full) TintGlow(_chargeGlow, SlashGold); // 마지막 단계: 금빛
-                FloatingTextManager.Instance.ShowItemEffect($"{stage}단계", new Color(1f, 0.85f, 0.3f), transform.position);
             }
 
             // 단계가 오를수록 빠르게 깜빡임
@@ -1398,7 +1483,7 @@ public class RabbitSwordSkills : CharacterSkills
     }
 
     // ── 필살기 강화: 섬광 질주 ───────────────────────────────
-    // 화면의 적들 사이를 잔상을 남기며 순간이동하듯 오가며 적마다 여러 번 베고, 제자리로 돌아와 큰 X자 베기로 마무리 (내내 무적)
+    // 화면의 적들 사이를 잔상을 남기며 적마다 여러 번 가로질러 베고, 제자리로 돌아와 큰 X자 베기로 마무리 (내내 무적)
     IEnumerator FlashDashRoutine()
     {
         Player.IsAttacking = true;
@@ -1429,41 +1514,66 @@ public class RabbitSwordSkills : CharacterSkills
             if (target == null || target.IsDead) continue;
             visited++;
 
-            // 적 옆(들어온 쪽)으로 순간이동
-            Vector2 tp = target.transform.position;
-            Vector2 side = cur - tp;
-            side = side.sqrMagnitude > 0.0001f ? side.normalized : Vector2.left;
-            Vector2 dest = Player.ClampToMap(tp + side * 0.9f);
-            StartCoroutine(Afterimage(cur));
-            StartCoroutine(SlashLine(cur, dest, 0.12f, 0.2f, new Color(0.75f, 0.9f, 1f)));
-            Player.TeleportTo(dest);
-            SoundManager.Instance.PlaySFXPitch("SFX/Player_Dash", 1.4f, 0.6f);
-            cur = dest;
-
+            // 적을 가로질러 지나갔다가 되돌아오며 벤다 (지나간 자리에 궤적이 남아 별 모양으로 겹친다)
             for (int k = 0; k < _flashSlashCount; k++)
             {
-                yield return new WaitForSeconds(_flashSlashInterval);
                 if (target == null || target.IsDead) break;
-                HitEnemySpecial(target, cur, _flashSlashRate);
                 Vector2 ep = target.transform.position;
-                Vector2 off = Random.insideUnitCircle * 0.6f;
-                StartCoroutine(SlashLine(ep + off, ep - off, 0.08f, 0.15f, Color.white));
+                Vector2 dir = ep - cur;
+                dir = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector2.right;
+                if (k > 0) dir = Quaternion.Euler(0f, 0f, k % 2 == 1 ? 32f : -32f) * dir; // 같은 길을 되짚지 않게 조금 튼다
+                Vector2 dest = Player.ClampToMap(ep + dir * _flashPassDistance);
+
+                StartCoroutine(Afterimage(cur, 0.35f));
+                Player.LockFacing(faceRight: dest.x >= cur.x);
+                _flashFacing = true;
+                SuperSwing(); // 지나가며 휘두르는 모션
+                SoundManager.Instance.PlaySFXPitch("SFX/Player_Dash", 1.4f + 0.1f * k, 0.5f);
+                float t = 0f;
+                while (t < _flashMoveTime)
+                {
+                    t += Time.deltaTime;
+                    Player.TeleportTo(Vector2.Lerp(cur, dest, t / _flashMoveTime));
+                    yield return null;
+                }
+                Player.TeleportTo(dest);
+
+                HitEnemySpecial(target, cur, _flashSlashRate);
+                StartCoroutine(SlashLine(cur, dest, 0.15f, 0.35f, SlashBlue));
+                VFXManager.Instance.Play("SlashBurstVFX", ep);
                 SoundManager.Instance.PlaySFXPitch("SFX/Player_Sword", 1.2f + 0.1f * k, 0.8f);
+                IngameManager.Instance.ShakeCamera(0.05f, 0.06f + 0.02f * k);
+                if (k == _flashSlashCount - 1) StartCoroutine(RingFx(null, 0.3f, 1.6f, 0.12f, 0.3f, SlashBlue, ep));
+
+                cur = dest;
+                yield return new WaitForSeconds(_flashSlashInterval);
             }
-            yield return new WaitForSeconds(_flashSlashInterval);
         }
 
-        // 제자리로 돌아와 큰 X자 베기
+        // 제자리로 돌아와 숨을 고르고 큰 X자 베기 (베였던 적마다 긴 베기 선이 한꺼번에 터진다)
         StartCoroutine(Afterimage(cur));
-        StartCoroutine(SlashLine(cur, home, 0.12f, 0.2f, new Color(0.75f, 0.9f, 1f)));
+        StartCoroutine(SlashLine(cur, home, 0.15f, 0.25f, SlashBlue));
         Player.TeleportTo(home);
-        yield return new WaitForSeconds(0.12f);
+        UnlockFlashFacing();
+        StartCoroutine(RingFx(transform, 1.8f, 0.3f, 0.08f, 0.18f, SlashBlue));
+        yield return new WaitForSeconds(0.2f);
+        SuperSwing();
+        foreach (var e in EnemiesOnScreen()) SpecialCutFx(e.transform.position);
         ScreenXSlash(_flashFinishRate);
 
         Player.StartInvincible(0.5f);
         Player.PopInvincible();
         if (!Player.IsGameOver) Player.SetControllable(true);
         Player.EndAttack();
+    }
+
+    bool _flashFacing; // 질주하는 방향을 보도록 고정했는지
+
+    void UnlockFlashFacing()
+    {
+        if (!_flashFacing) return;
+        _flashFacing = false;
+        Player.UnlockFacing();
     }
 
     // ── 필살기 강화: 하늘 가르기 ─────────────────────────────
@@ -1623,8 +1733,8 @@ public class RabbitSwordSkills : CharacterSkills
     }
 
     // ── 필살기 강화: 영검 해방 ───────────────────────────────
-    // 일정 시간 검이 빛의 검으로: 기본기마다 검기가 날아가고, 특수기 쿨타임이 절반. 끝날 때 남은 힘으로 화면을 한 번 더 벤다
-    float _bladeUntil;
+    // 일정 시간 검이 빛의 검으로: 기본기를 쓰면 검기가(내부 쿨타임 있음) 날아가고, 특수기 쿨타임이 절반. 끝날 때 남은 힘으로 화면을 한 번 더 벤다
+    float _bladeUntil, _nextBladeWave;
     bool _bladeOn;
     GameObject _bladeAura;
     static readonly Color BladeTint = new Color(0.8f, 0.95f, 1f);
@@ -1650,6 +1760,7 @@ public class RabbitSwordSkills : CharacterSkills
 
         _bladeOn = true;
         _bladeUntil = Time.time + _bladeDuration;
+        _nextBladeWave = 0f;
         VFXManager.Instance.Play("PowerBurstVFX", transform.position);
         SoundManager.Instance.PlaySFX("SFX/Gen_Buff");
         SoundManager.Instance.PlaySFX("SFX/Player_StrongSword");
@@ -1662,6 +1773,7 @@ public class RabbitSwordSkills : CharacterSkills
     void Update()
     {
         if (_bladeOn && Time.time >= _bladeUntil) EndSpiritBlade(finish: true);
+        UpdateDashHaste();
     }
 
     /// <summary>
@@ -1670,7 +1782,8 @@ public class RabbitSwordSkills : CharacterSkills
     /// </summary>
     public void OnBasicStarted()
     {
-        if (!SpiritBladeActive) return;
+        if (!SpiritBladeActive || Time.time < _nextBladeWave) return; // 공격 속도가 빨라도 검기는 일정 간격으로
+        _nextBladeWave = Time.time + _bladeWaveCooldown;
         Vector2 from = Player.Attack != null ? (Vector2)Player.Attack.transform.position : (Vector2)transform.position;
         Vector2 dir = Utils.GetMousePos() - from;
         dir = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector2.right;
@@ -1681,7 +1794,7 @@ public class RabbitSwordSkills : CharacterSkills
         if (wave != null && wave.TryGetComponent(out PlayerProjectile proj))
         {
             wave.transform.localScale = Vector3.one * 1.7f;
-            proj.Launch(Player, dir, _bladeWaveSpeed, _bladeWaveRange, 1f, rate, AttackType.Special, BladeWaveHit);
+            proj.Launch(Player, dir, _bladeWaveSpeed, _bladeWaveRange, 1f, rate, AttackType.Special, BladeWaveHit, easeOut: true);
         }
 
         // 쏠 때: 빛 번쩍 + 묵직한 소리 + 살짝 흔들림

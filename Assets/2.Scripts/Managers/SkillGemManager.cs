@@ -331,6 +331,10 @@ public class SkillGemManager : MonoBehaviour
             if (player == null) continue;
             var gem = (GemType)UnityEngine.Random.Range(1, 5);
 
+            // 보관함이 가득인데 보석함을 열어 둔 상태면, 닫거나 자리를 비울 때까지 기다린다 (창이 겹치지 않게)
+            if (!CanStore(player)) yield return new WaitUntil(() => !UIGemSocket.IsOpen || CanStore(player));
+            if (player == null) continue;
+
             if (StoreGem(player, gem))
             {
                 SoundManager.Instance.PlaySFXPitch("SFX/Gen_Buff", 1.1f, 0.7f);

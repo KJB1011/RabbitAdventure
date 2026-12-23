@@ -82,6 +82,8 @@ public abstract class CharacterSkills : MonoBehaviour
     public virtual IEnumerator DashOverrideRoutine() { yield break; }
     /// <summary>true면 회피기가 커서 반대쪽으로 최대 거리만큼 (총잡이 백스텝 산탄)</summary>
     public virtual bool DashAwayFromCursor => false;
+    /// <summary>회피기로 박차고 나가는 자리의 이펙트 (null이면 없음)</summary>
+    public virtual string DashStartVfx => "DashDustVFX";
     /// <summary>회피기가 출발하는 순간 (총잡이: 산탄 발사, 탄피 폭탄 설치 / 검사: 질풍베기 준비)</summary>
     public virtual void OnDashStarted(Vector2 startPos) { }
     /// <summary>회피기 방향이 정해진 순간 (검사 방패 돌진: 방패를 그 방향 앞에 든다)</summary>

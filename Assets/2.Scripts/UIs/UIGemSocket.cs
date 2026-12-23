@@ -18,6 +18,7 @@ public class UIGemSocket : MonoBehaviour
 {
     static readonly Color PanelColor = new Color(0.11f, 0.10f, 0.17f, 0.97f);
     static readonly Color RowColor = new Color(1f, 1f, 1f, 0.06f);
+    static readonly Color RowBack = new Color(1f, 1f, 1f, 0.15f); // 스킬 줄 배경
     static readonly Color SubText = new Color(0.72f, 0.72f, 0.82f);
     static readonly Color Gold = new Color(1f, 0.85f, 0.35f);
     static readonly Color Warn = new Color(1f, 0.55f, 0.45f);
@@ -36,6 +37,7 @@ public class UIGemSocket : MonoBehaviour
     GemType _pending;                 // 보관함이 가득일 때 새로 얻은 보석 (없으면 None)
     Action<bool> _onDone;
     bool _finished;
+    bool _socketing;                  // 박는 중 (보석 변경 알림을 스스로 처리하므로 무시)
     bool _wasControllable;
     PlayerController _player;
 
@@ -77,7 +79,8 @@ public class UIGemSocket : MonoBehaviour
 
     static UIGemSocket Create()
     {
-        if (_instance != null) Destroy(_instance.gameObject);
+        // 이미 열린 창이 있으면 그냥 지우지 않고 제대로 닫는다 (조작 잠금 해제 + 기다리는 쪽에 알림)
+        if (_instance != null) _instance.Finish(false);
         var go = new GameObject("UIGemSocket", typeof(RectTransform));
         _instance = go.AddComponent<UIGemSocket>();
         return _instance;
@@ -86,7 +89,24 @@ public class UIGemSocket : MonoBehaviour
     void OnDestroy()
     {
         DOTween.Kill(this);
+        if (Gems != null) Gems.OnGemsChanged -= HandleGemsChanged;
         if (_instance == this) _instance = null;
+    }
+
+    // 창이 열려 있는 동안 밖에서 보석이 바뀌면 (디버그 버튼, 보상) 바로 다시 그린다
+    void HandleGemsChanged(PlayerController player)
+    {
+        if (_finished || _socketing || player != _player || _panel == null) return;
+        var stored = Gems.GetStored(_player);
+        if (_storedIndex >= stored.Count || (_storedIndex >= 0 && stored[_storedIndex] != _gem))
+        {
+            // 고른 보석이 그 자리에 없으면 선택을 푼다
+            _storedIndex = -1;
+            _gem = GemType.None;
+            CloseConfirm();
+        }
+        BuildStorage();
+        RefreshRows();
     }
 
     // ── 화면 만들기 ──────────────────────────────────────────
@@ -150,6 +170,7 @@ public class UIGemSocket : MonoBehaviour
         else Button(_panel, (PanelW - BtnW) / 2f, by, BtnW, 64f, "닫기", new Color(0.35f, 0.35f, 0.42f), () => Finish(false));
 
         RefreshRows();
+        if (Gems != null) Gems.OnGemsChanged += HandleGemsChanged;
 
         _panel.localScale = Vector3.one * 0.9f;
         _panel.DOScale(1f, 0.2f).SetEase(Ease.OutBack).SetUpdate(true).SetTarget(this);
@@ -236,7 +257,7 @@ public class UIGemSocket : MonoBehaviour
         var row = Place("Row", _panel, 40, _rowsTop + i * (RowH + RowGap), PanelW - 80, RowH);
         var img = row.gameObject.AddComponent<Image>();
         // 줄 배경: 기본은 옅게, 마우스를 올리면 밝게 (버튼 색은 그림 색에 곱해진다)
-        img.color = new Color(1f, 1f, 1f, 0.15f);
+        img.color = RowBack;
         var btn = row.gameObject.AddComponent<UnityEngine.UI.Button>();
         var colors = btn.colors;
         colors.normalColor = new Color(1f, 1f, 1f, 0.4f);
@@ -379,8 +400,16 @@ public class UIGemSocket : MonoBehaviour
     {
         var stored = Gems.GetStored(_player);
         if (_storedIndex < 0 || _storedIndex >= stored.Count || stored[_storedIndex] != _gem) return;
-        if (!Gems.AddGem(_player, skill, _gem)) return;
-        Gems.TakeStored(_player, _storedIndex);
+        var gem = _gem;
+        _socketing = true;
+        bool added = Gems.AddGem(_player, skill, gem);
+        if (added) Gems.TakeStored(_player, _storedIndex);
+        _socketing = false;
+        if (!added) return;
+
+        // 줄을 다시 그리기 전에 선택부터 푼다 (안 그러면 "하나 더 박으면" 설명이 잠깐 보인다)
+        _gem = GemType.None;
+        _storedIndex = -1;
 
         bool upgraded = Gems.GetCount(_player, skill) >= Gems.MaxGems;
         SoundManager.Instance.PlaySFXPitch(upgraded ? "SFX/Gen_GaugeReady" : "SFX/Gen_Buff", 1.1f, 0.8f);
@@ -392,12 +421,10 @@ public class UIGemSocket : MonoBehaviour
             row.DOKill();
             row.DOPunchScale(Vector3.one * 0.05f, 0.3f, 6, 0.5f).SetUpdate(true).SetTarget(this);
             var img = row.GetComponent<Image>();
-            var c = SkillGemManager.GemColor(_gem);
-            img.color = new Color(c.r, c.g, c.b, 0.6f);
+            var c = SkillGemManager.GemColor(gem);
+            img.color = new Color(c.r, c.g, c.b, 1f); // 보석 색으로 번쩍였다가 원래 배경으로
+            DOTween.To(() => img.color, v => img.color = v, RowBack, 0.5f).SetDelay(0.15f).SetUpdate(true).SetTarget(this);
         }
-
-        _gem = GemType.None;
-        _storedIndex = -1;
 
         // 가득일 때 받은 새 보석: 자리가 났으니 보관함에 넣고 끝낸다
         if (_pending != GemType.None && Gems.StoreGem(_player, _pending))
@@ -411,7 +438,6 @@ public class UIGemSocket : MonoBehaviour
 
         // 창은 그대로 두고 보관함 칸을 다시 그린다
         BuildStorage();
-        DOVirtual.DelayedCall(0.5f, () => { if (this != null && _confirm == null) RefreshRows(); }, true).SetTarget(this);
     }
 
     void Finish(bool socketed)
