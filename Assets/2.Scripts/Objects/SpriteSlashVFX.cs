@@ -46,7 +46,13 @@ public class SpriteSlashVFX : MonoBehaviour
         // FastBeyond360: 0 → -330처럼 크게 돌 때도 짧은 쪽으로 돌지 않고 적은 각도만큼 그대로 돈다 (회전베기)
         t.DOLocalRotate(new Vector3(0f, 0f, _toAngle), _scaleTime + _fadeDelay, RotateMode.FastBeyond360).SetEase(Ease.OutCubic);
         t.DOLocalMove(_toOffset, _scaleTime + _fadeDelay + _fadeTime * 0.5f).SetEase(Ease.OutCubic); // 사라지면서도 조금 더 나아간다
-        _sprite.DOFade(0f, _fadeTime).SetDelay(_fadeDelay).SetEase(Ease.InQuad);
+        _sprite.DOFade(0f, _fadeTime).SetDelay(_fadeDelay).SetEase(Ease.InQuad).OnComplete(Finish);
+    }
+
+    // 다 사라지면 바로 풀로 (남은 시간 동안 켜져 있지 않게)
+    void Finish()
+    {
+        if (TryGetComponent(out PooledVFX vfx)) vfx.ReturnNow();
     }
 
     void OnDisable()

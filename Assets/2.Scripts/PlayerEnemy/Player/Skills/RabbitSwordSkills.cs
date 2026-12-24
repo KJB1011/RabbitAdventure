@@ -139,7 +139,6 @@ public class RabbitSwordSkills : CharacterSkills
     static readonly Color SlashGold = new Color(1f, 0.82f, 0.35f);
     const string ImpactSfx = "SFX/Gen_SlashImpact"; // HeavyHit은 플레이어 피격음과 같은 소리라 쓰지 않는다
     const int GroundOrder = 0;        // 탄환과 같은 높이 (고리·잔광이 캐릭터를 덮지 않게)
-    const int OverSpecialOrder = 110; // 필살기 유리 화면(캔버스)보다 위
 
     SpecialSkillEffect _specialSkillEffect;
 
@@ -405,7 +404,6 @@ public class RabbitSwordSkills : CharacterSkills
             DamageTextManager.Instance.ShowSpecial(damage, enemy.transform.position);
             VFXManager.Instance.Play("SpecialHit", enemy.transform.position);
             VFXManager.Instance.Play("SlashBurstVFX", enemy.transform.position); // 보랏빛 베기 섬광
-            SpecialCutFx(enemy.transform.position);
             Player.NotifyAttackHit(enemy, AttackType.Special); // 필살기 적중 아티팩트 (젖은 리본 등)
             hitAny = true;
         }
@@ -1246,8 +1244,9 @@ public class RabbitSwordSkills : CharacterSkills
     }
 
     // a→b 빛줄기가 번쩍였다가 가늘어지며 사라진다 (돌진 궤적, 큰 베기)
-    IEnumerator SlashLine(Vector2 a, Vector2 b, float width, float life, Color color, int order = 20)
+    IEnumerator SlashLine(Vector2 a, Vector2 b, float width, float life, Color color)
     {
+        const int order = 20;
         var root = Temp(new GameObject("SlashLine"));
         var glow = MakeLine(root.transform, width * 2.2f, color, order);
         var core = MakeLine(root.transform, width * 0.6f, Color.white, order + 1);
@@ -1412,14 +1411,6 @@ public class RabbitSwordSkills : CharacterSkills
         }
     }
 
-    // 필살기 적중: 적마다 무작위 각도의 긴 베기 선 (유리 화면이 덮고 있어도 보이게 그 위에 그린다)
-    void SpecialCutFx(Vector2 pos)
-    {
-        float a = Random.Range(0f, 180f) * Mathf.Deg2Rad; // 부를 때마다 달라서, 연속 일섬은 난도질처럼 겹친다
-        Vector2 half = new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * Random.Range(2.2f, 3f);
-        StartCoroutine(SlashLine(pos - half, pos + half, 0.12f, 0.35f, SlashBlue, OverSpecialOrder));
-    }
-
     // 몸에 붙은 빛의 색을 바꾼다 (이미 나온 입자는 두고 새로 나오는 입자부터)
     static void TintGlow(GameObject glow, Color color)
     {
@@ -1550,7 +1541,7 @@ public class RabbitSwordSkills : CharacterSkills
             }
         }
 
-        // 제자리로 돌아와 숨을 고르고 큰 X자 베기 (베였던 적마다 긴 베기 선이 한꺼번에 터진다)
+        // 제자리로 돌아와 숨을 고르고 큰 X자 베기
         StartCoroutine(Afterimage(cur));
         StartCoroutine(SlashLine(cur, home, 0.15f, 0.25f, SlashBlue));
         Player.TeleportTo(home);
@@ -1558,7 +1549,6 @@ public class RabbitSwordSkills : CharacterSkills
         StartCoroutine(RingFx(transform, 1.8f, 0.3f, 0.08f, 0.18f, SlashBlue));
         yield return new WaitForSeconds(0.2f);
         SuperSwing();
-        foreach (var e in EnemiesOnScreen()) SpecialCutFx(e.transform.position);
         ScreenXSlash(_flashFinishRate);
 
         Player.StartInvincible(0.5f);

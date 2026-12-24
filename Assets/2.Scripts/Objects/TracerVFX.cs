@@ -28,7 +28,13 @@ public class TracerVFX : MonoBehaviour
         _line.transform.localScale = new Vector3(length, _thickness * thicknessScale, 1f);
         _line.DOKill();
         _line.color = color;
-        _line.DOFade(0f, _fadeTime * fadeScale).SetEase(Ease.InQuad);
+        _line.DOFade(0f, _fadeTime * fadeScale).SetEase(Ease.InQuad).OnComplete(Finish);
+    }
+
+    // 다 사라지면 바로 풀로 (남은 시간 동안 켜져 있지 않게)
+    void Finish()
+    {
+        if (TryGetComponent(out PooledVFX vfx)) vfx.ReturnNow();
     }
 
     void OnDisable()

@@ -78,7 +78,7 @@ public class PlayerProjectile : MonoBehaviour
         if (_easeOut ? _elapsed >= _duration : _traveled >= _range)
         {
             _isFlying = false;
-            if (_sprite != null) _sprite.DOFade(0f, _fadeTime);
+            if (_sprite != null) _sprite.DOFade(0f, _fadeTime).OnComplete(Finish);
         }
     }
 
@@ -123,6 +123,12 @@ public class PlayerProjectile : MonoBehaviour
     {
         float empowerFix = _launchEmpower / Mathf.Max(0.01f, _owner.AttackEmpowerRate);
         return Mathf.Max(1, Mathf.RoundToInt((_notifyType.HasValue ? _owner.DamageReturn(_notifyType.Value, out isCrit) : _owner.DamageReturn(out isCrit)) * _damageRate * empowerFix));
+    }
+
+    // 다 사라지면 바로 풀로 (남은 시간 동안 켜져 있지 않게)
+    void Finish()
+    {
+        if (TryGetComponent(out PooledVFX vfx)) vfx.ReturnNow();
     }
 
     void OnDisable()

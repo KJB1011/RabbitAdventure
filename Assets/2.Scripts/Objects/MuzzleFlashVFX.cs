@@ -38,7 +38,13 @@ public class MuzzleFlashVFX : MonoBehaviour
         _flash.color = Color.white;
         _flash.transform.localScale = Vector3.one * (_startScale * s);
         _flash.transform.DOScale(_endScale * s, _duration).SetEase(Ease.OutQuad);
-        _flash.DOFade(0f, _duration).SetEase(Ease.InQuad);
+        _flash.DOFade(0f, _duration).SetEase(Ease.InQuad).OnComplete(Finish);
+    }
+
+    // 다 사라지면 바로 풀로 (남은 시간 동안 켜져 있지 않게)
+    void Finish()
+    {
+        if (TryGetComponent(out PooledVFX vfx)) vfx.ReturnNow();
     }
 
     void OnDisable()
