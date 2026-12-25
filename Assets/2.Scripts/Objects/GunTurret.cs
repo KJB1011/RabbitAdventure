@@ -216,7 +216,7 @@ public class HomingMissile : MonoBehaviour
     // 적의 몸(EnemyHitbox)이나 상자에 닿으면 터진다 (목표가 아니어도 맞은 대상에게)
     bool CheckHit()
     {
-        foreach (var col in Physics2D.OverlapCircleAll(transform.position, HitRadius))
+        foreach (var col in HitQuery.TargetsInCircle(transform.position, HitRadius))
         {
             if (col.TryGetComponent(out EnemyHitbox _))
             {

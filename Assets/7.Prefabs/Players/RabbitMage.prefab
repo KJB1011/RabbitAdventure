@@ -86,7 +86,7 @@ GameObject:
   - component: {fileID: 84806315485743767}
   - component: {fileID: 5257534932207265623}
   - component: {fileID: 2844856997234468951}
-  m_Layer: 0
+  m_Layer: 6
   m_Name: HitPoint
   m_TagString: PlayerHitbox
   m_Icon: {fileID: 0}
@@ -1795,7 +1795,7 @@ GameObject:
   m_Component:
   - component: {fileID: 9013382431518391137}
   - component: {fileID: 8735651058522098813}
-  m_Layer: 0
+  m_Layer: 7
   m_Name: Area1_col
   m_TagString: PlayerAttack
   m_Icon: {fileID: 0}
@@ -2342,7 +2342,7 @@ GameObject:
   m_Component:
   - component: {fileID: 1023670383248591483}
   - component: {fileID: 5529445204618087339}
-  m_Layer: 0
+  m_Layer: 7
   m_Name: Area2_col
   m_TagString: PlayerAttack
   m_Icon: {fileID: 0}

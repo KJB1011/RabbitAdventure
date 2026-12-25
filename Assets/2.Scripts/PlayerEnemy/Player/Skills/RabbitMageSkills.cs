@@ -346,7 +346,7 @@ public class RabbitMageSkills : CharacterSkills
         int count = 0;
         var hitEnemies = new HashSet<EnemyBase>();
         var hitChests = new HashSet<ChestObject>();
-        foreach (var col in Physics2D.OverlapCircleAll(center, radius))
+        foreach (var col in HitQuery.TargetsInCircle(center, radius))
         {
             if (col.TryGetComponent(out EnemyHitbox _))
             {
@@ -718,7 +718,7 @@ public class RabbitMageSkills : CharacterSkills
     // pos 반경 안에 살아 있는 적의 몸이나 상자가 있는지
     static bool TouchesTarget(Vector2 pos, float radius)
     {
-        foreach (var col in Physics2D.OverlapCircleAll(pos, radius))
+        foreach (var col in HitQuery.TargetsInCircle(pos, radius))
         {
             if (col.TryGetComponent(out EnemyHitbox _))
             {
@@ -992,7 +992,7 @@ public class RabbitMageSkills : CharacterSkills
                 {
                     if (e == null || e.IsDead) continue;
                     if (!targets.Contains(e)) targets.Add(e);
-                    foreach (var col in Physics2D.OverlapCircleAll(e.transform.position, shockRadius))
+                    foreach (var col in HitQuery.TargetsInCircle(e.transform.position, shockRadius))
                         if (col.TryGetComponent(out EnemyHitbox _))
                         {
                             var near = col.GetComponentInParent<EnemyBase>();
@@ -1212,7 +1212,7 @@ public class RabbitMageSkills : CharacterSkills
     static bool FindTouch(Vector2 pos, float radius, out EnemyBase enemy, out Collider2D enemyCol, out ChestObject chest)
     {
         enemy = null; enemyCol = null; chest = null;
-        foreach (var col in Physics2D.OverlapCircleAll(pos, radius))
+        foreach (var col in HitQuery.TargetsInCircle(pos, radius))
         {
             if (col.TryGetComponent(out EnemyHitbox _))
             {
@@ -1436,7 +1436,7 @@ public class RabbitMageSkills : CharacterSkills
                 Vector2 p = (Vector2)transform.position + new Vector2(Mathf.Cos(a), Mathf.Sin(a)) * _orbitRadius;
                 sr.transform.position = p;
 
-                foreach (var col in Physics2D.OverlapCircleAll(p, _orbitHitRadius))
+                foreach (var col in HitQuery.TargetsInCircle(p, _orbitHitRadius))
                 {
                     UnityEngine.Object key = null;
                     EnemyBase enemy = null;
@@ -1602,7 +1602,7 @@ public class RabbitMageSkills : CharacterSkills
         bool hitAny = false;
         var hitEnemies = new HashSet<EnemyBase>();
         var hitChests = new HashSet<ChestObject>();
-        foreach (var col in Physics2D.OverlapBoxAll(center, new Vector2(_laserLength, width), angle))
+        foreach (var col in HitQuery.TargetsInBox(center, new Vector2(_laserLength, width), angle))
         {
             if (col.TryGetComponent(out EnemyHitbox _))
             {
@@ -1872,7 +1872,7 @@ public class RabbitMageSkills : CharacterSkills
 
         var hitEnemies = new HashSet<EnemyBase>();
         var hitChests = new HashSet<ChestObject>();
-        foreach (var col in Physics2D.OverlapBoxAll(center, new Vector2(_laserLength, width), angle))
+        foreach (var col in HitQuery.TargetsInBox(center, new Vector2(_laserLength, width), angle))
         {
             if (col.TryGetComponent(out EnemyHitbox _))
             {

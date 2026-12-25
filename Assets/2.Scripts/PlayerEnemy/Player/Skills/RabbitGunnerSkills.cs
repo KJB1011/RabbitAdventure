@@ -443,14 +443,11 @@ public class RabbitGunnerSkills : CharacterSkills
     /// <summary>한 방향으로 판정만 한다 (궤적·소리는 부르는 쪽에서). 총알이 멈춘 지점을 돌려준다</summary>
     Vector2 CastShot(Vector2 muzzle, Vector2 aim, float range, Shot shot)
     {
-        // 가는 길에 닿는 대상 (RaycastAll은 가까운 순서로 돌려준다)
+        // 가는 길에 닿는 대상 (가까운 순서)
         Vector2 end = muzzle + aim * range; // 아무것도 안 맞으면 사거리 끝까지
         var hitEnemies = new HashSet<EnemyBase>();
         var hitChests = new HashSet<ChestObject>();
-        var hits = shot.radius > 0f
-            ? Physics2D.CircleCastAll(muzzle, shot.radius, aim, range) // 굵은 탄 (공격범위·에메랄드)
-            : Physics2D.RaycastAll(muzzle, aim, range);
-        foreach (var hit in hits)
+        foreach (var hit in HitQuery.TargetsAlongRay(muzzle, aim, range, shot.radius)) // 굵은 탄이면 radius > 0 (공격범위·에메랄드)
         {
             // 적의 몸(EnemyHitbox)에 닿았을 때만 — 적의 공격 콜라이더나 총알은 무시
             if (hit.collider.TryGetComponent(out EnemyHitbox _))
@@ -638,7 +635,7 @@ public class RabbitGunnerSkills : CharacterSkills
         VFXManager.Instance.Play("ExplosionSmallVFX", pos);
         SoundManager.Instance.PlaySFX("SFX/AreaDamage", 0.7f);
         var hitEnemies = new HashSet<EnemyBase>();
-        foreach (var col in Physics2D.OverlapCircleAll(pos, _bombRadius * Player.RangeFor(SKILL.SUB)))
+        foreach (var col in HitQuery.TargetsInCircle(pos, _bombRadius * Player.RangeFor(SKILL.SUB)))
         {
             if (col.TryGetComponent(out EnemyHitbox _))
             {
@@ -1141,7 +1138,7 @@ public class RabbitGunnerSkills : CharacterSkills
 
         var hitEnemies = new HashSet<EnemyBase>();
         var hitChests = new HashSet<ChestObject>();
-        foreach (var col in Physics2D.OverlapCircleAll(to, _grenadeRadius * Player.RangeFor(SKILL.SUPER)))
+        foreach (var col in HitQuery.TargetsInCircle(to, _grenadeRadius * Player.RangeFor(SKILL.SUPER)))
         {
             if (col.TryGetComponent(out EnemyHitbox _))
             {
@@ -1261,7 +1258,7 @@ public class RabbitGunnerSkills : CharacterSkills
         // 커서 위치의 아주 좁은 범위만
         var hitEnemies = new HashSet<EnemyBase>();
         var hitChests = new HashSet<ChestObject>();
-        foreach (var col in Physics2D.OverlapCircleAll(point, _sniperRadius * Player.RangeFor(SKILL.SPECIAL)))
+        foreach (var col in HitQuery.TargetsInCircle(point, _sniperRadius * Player.RangeFor(SKILL.SPECIAL)))
         {
             if (col.TryGetComponent(out EnemyHitbox _))
             {
@@ -1458,7 +1455,7 @@ public class RabbitGunnerSkills : CharacterSkills
 
         var hitEnemies = new HashSet<EnemyBase>();
         var hitChests = new HashSet<ChestObject>();
-        foreach (var col in Physics2D.OverlapCircleAll(p, AirstrikeBlastRadius))
+        foreach (var col in HitQuery.TargetsInCircle(p, AirstrikeBlastRadius))
         {
             if (col.TryGetComponent(out EnemyHitbox _))
             {

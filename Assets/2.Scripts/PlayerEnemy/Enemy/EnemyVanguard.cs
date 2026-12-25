@@ -106,10 +106,8 @@ public class EnemyVanguard : EnemyController
     // 경고와 같은 부채꼴 안에 플레이어 몸이 있으면 피해
     void HitPlayerInSector(Vector2 apex, Vector2 dir, float radius, float angle)
     {
-        foreach (var hit in Physics2D.OverlapCircleAll(apex, radius))
+        foreach (var hit in HitQuery.PlayersInCircle(apex, radius))
         {
-            if (!hit.CompareTag("PlayerHitbox")) continue;
-
             Vector2 to = (Vector2)hit.bounds.center - apex;
             if (to.sqrMagnitude > 0.01f && Vector2.Angle(dir, to) > angle * 0.5f) continue;
 
@@ -174,9 +172,8 @@ public class EnemyVanguard : EnemyController
     // 돌진하는 몸에 플레이어가 닿으면 피해 (피격 무적이 있어서 한 번의 돌진에 여러 번 맞지 않는다)
     void HitPlayerOnContact()
     {
-        foreach (var hit in Physics2D.OverlapCircleAll(transform.position, _contactRadius))
+        foreach (var hit in HitQuery.PlayersInCircle(transform.position, _contactRadius))
         {
-            if (!hit.CompareTag("PlayerHitbox")) continue;
             var player = hit.GetComponentInParent<PlayerController>();
             if (player != null) player.DamageTaken();
             return;

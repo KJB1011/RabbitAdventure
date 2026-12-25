@@ -288,9 +288,8 @@ public class EnemyCrystalScorpion : EnemyController
     // 레이저 선 위에 있는 플레이어에게 피해 (무적 시간이 있어서 매 프레임 불러도 한 번씩만 맞는다)
     void HurtAlongBeam(Vector2 origin, Vector2 dir)
     {
-        foreach (var hit in Physics2D.CircleCastAll(origin, _laserWidth * 0.5f, dir, _beamLength))
+        foreach (var hit in HitQuery.PlayersAlongRay(origin, dir, _beamLength, _laserWidth * 0.5f))
         {
-            if (!hit.collider.CompareTag("PlayerHitbox")) continue;
             var player = hit.collider.GetComponentInParent<PlayerController>();
             if (player != null && player.DamageTaken())
                 VFXManager.Instance.Play("PlayerHit", player.transform.position);

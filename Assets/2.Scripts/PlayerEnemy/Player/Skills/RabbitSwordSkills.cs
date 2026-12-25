@@ -634,7 +634,7 @@ public class RabbitSwordSkills : CharacterSkills
         var hitEnemies = new HashSet<EnemyBase>();
         bool hitChest = false;
 
-        foreach (var hit in Physics2D.OverlapCircleAll(center, radius))
+        foreach (var hit in HitQuery.TargetsInCircle(center, radius))
         {
             if (hit.TryGetComponent(out EnemyHitbox _))
             {
@@ -710,7 +710,7 @@ public class RabbitSwordSkills : CharacterSkills
 
         Vector2 pos = transform.position;
         bool hitAny = false;
-        foreach (var hit in Physics2D.OverlapCircleAll(pos, _galeHitRadius * Player.GemRangeRate(SKILL.SUB)))
+        foreach (var hit in HitQuery.TargetsInCircle(pos, _galeHitRadius * Player.GemRangeRate(SKILL.SUB)))
         {
             if (hit.TryGetComponent(out EnemyHitbox _))
             {
@@ -1708,7 +1708,7 @@ public class RabbitSwordSkills : CharacterSkills
             Vector2 dir = end - center;
             float len = dir.magnitude;
             float angle = Mathf.Atan2(dir.y, dir.x) * Mathf.Rad2Deg;
-            foreach (var col in Physics2D.OverlapBoxAll(center + dir * 0.5f, new Vector2(len, width), angle))
+            foreach (var col in HitQuery.TargetsInBox(center + dir * 0.5f, new Vector2(len, width), angle))
             {
                 if (!col.TryGetComponent(out EnemyHitbox _)) continue;
                 var enemy = col.GetComponentInParent<EnemyBase>();

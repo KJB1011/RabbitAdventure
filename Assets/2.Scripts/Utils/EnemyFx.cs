@@ -29,13 +29,10 @@ public static class EnemyFx
     public static bool HurtPlayers(Vector2 center, float radius)
     {
         bool any = false;
-        var hurt = new HashSet<PlayerController>();
-        foreach (var hit in Physics2D.OverlapCircleAll(center, radius))
+        foreach (var hit in HitQuery.PlayersInCircle(center, radius))
         {
-            if (!hit.CompareTag("PlayerHitbox")) continue;
             var player = hit.GetComponentInParent<PlayerController>();
-            if (player == null || !hurt.Add(player)) continue;
-            if (player.DamageTaken())
+            if (player != null && player.DamageTaken())
             {
                 VFXManager.Instance.Play("PlayerHit", player.transform.position);
                 any = true;
@@ -109,6 +106,7 @@ public static class EnemyFx
         sr.sortingOrder = sortingOrder;
 
         var hitGo = new GameObject("HitCircle");
+        hitGo.layer = LayerMask.NameToLayer("AttackTarget"); // 플레이어의 공격에 맞는 레이어
         hitGo.transform.SetParent(root.transform, false);
         var col = hitGo.AddComponent<CircleCollider2D>();
         col.isTrigger = true;
@@ -168,9 +166,8 @@ public static class EnemyFx
         Vector2 d = b - a;
         float dist = d.magnitude;
         if (dist < 0.01f) return;
-        foreach (var hit in Physics2D.CircleCastAll(a, width * 0.5f, d / dist, dist))
+        foreach (var hit in HitQuery.PlayersAlongRay(a, d / dist, dist, width * 0.5f))
         {
-            if (!hit.collider.CompareTag("PlayerHitbox")) continue;
             var player = hit.collider.GetComponentInParent<PlayerController>();
             if (player != null && player.DamageTaken())
                 VFXManager.Instance.Play("PlayerHit", player.transform.position);

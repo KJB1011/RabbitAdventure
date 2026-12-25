@@ -218,7 +218,7 @@ GameObject:
   - component: {fileID: 1195301537096352322}
   - component: {fileID: 5517551514286911432}
   - component: {fileID: 5966342333256558068}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: HitCircle
   m_TagString: Untagged
   m_Icon: {fileID: 0}

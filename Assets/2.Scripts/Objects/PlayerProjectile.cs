@@ -86,7 +86,7 @@ public class PlayerProjectile : MonoBehaviour
     {
         if (_owner == null) return;
 
-        foreach (var hit in Physics2D.OverlapCircleAll(transform.position, _radius))
+        foreach (var hit in HitQuery.TargetsInCircle(transform.position, _radius))
         {
             // 적의 몸(EnemyHitbox)에 닿았을 때만 — 적의 공격 콜라이더나 총알은 무시
             if (hit.TryGetComponent(out EnemyHitbox _))

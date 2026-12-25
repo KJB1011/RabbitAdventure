@@ -16203,7 +16203,7 @@ GameObject:
   - component: {fileID: 757810716}
   - component: {fileID: 757810715}
   - component: {fileID: 757810714}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: ChestObj
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -22621,7 +22621,7 @@ GameObject:
   - component: {fileID: 1339114937}
   - component: {fileID: 1339114936}
   - component: {fileID: 1339114935}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: ChestObj
   m_TagString: Untagged
   m_Icon: {fileID: 0}
@@ -32813,7 +32813,7 @@ GameObject:
   - component: {fileID: 3300000316}
   - component: {fileID: 3300000315}
   - component: {fileID: 3300000314}
-  m_Layer: 0
+  m_Layer: 8
   m_Name: ChestObj
   m_TagString: Untagged
   m_Icon: {fileID: 0}

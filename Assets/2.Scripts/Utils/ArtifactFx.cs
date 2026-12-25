@@ -39,7 +39,7 @@ public static class ArtifactFx
     public static List<EnemyBase> EnemiesNear(Vector2 center, float radius, EnemyBase except = null)
     {
         var list = new List<EnemyBase>();
-        foreach (var col in Physics2D.OverlapCircleAll(center, radius))
+        foreach (var col in HitQuery.TargetsInCircle(center, radius))
         {
             if (!col.TryGetComponent(out EnemyHitbox _)) continue;
             var e = col.GetComponentInParent<EnemyBase>();
