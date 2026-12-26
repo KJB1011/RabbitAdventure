@@ -41,6 +41,8 @@ public class ExitPortal : MonoBehaviour
 
     SpriteRenderer _ring;
     SpriteRenderer _fill;
+    SpriteRenderer _barFillSprite;
+    Color? _tint;        // 잠시 바꾼 포털 색 (null이면 인스펙터에 정한 색)
     Transform _barFill;  // 게이지 바의 채워지는 부분 (가로 크기로 진행도 표시)
     float _ringScale;   // 테두리를 _radius 크기로 맞추는 배율
     float _fillScale;   // 게이지가 가득 찼을 때의 배율
@@ -67,6 +69,23 @@ public class ExitPortal : MonoBehaviour
     public void SetLabel(string text)
     {
         if (_label != null) _label.text = string.IsNullOrEmpty(text) ? _labelText : text;
+    }
+
+    /// <summary>포털 색을 바꾼다 (투명도는 원래대로). null이면 인스펙터에 정한 원래 색으로 되돌린다</summary>
+    public void SetTint(Color? tint)
+    {
+        _tint = tint;
+        if (_fill != null) _fill.color = Tinted(_fillColor);
+        if (_barFillSprite != null) _barFillSprite.color = Tinted(_barFillColor);
+        if (_ring != null) _ring.color = Tinted(_ringColor);
+    }
+
+    Color Tinted(Color original)
+    {
+        if (!_tint.HasValue) return original;
+        Color c = _tint.Value;
+        c.a = original.a;
+        return c;
     }
 
     // ── 열기 / 닫기 ───────────────────────────────────────────
@@ -222,6 +241,7 @@ public class ExitPortal : MonoBehaviour
         fill.transform.localPosition = new Vector3(-_barSize.x * 0.5f, 0f, 0f);
         fill.transform.localScale = new Vector3(0f, _barSize.y, 1f);
         _barFill = fill.transform;
+        _barFillSprite = fill;
     }
 
     // 크기 1×1(월드 단위)짜리 흰색 사각형 스프라이트를 코드로 만든다 (이미지 파일 없이 막대를 그리기 위함)
@@ -250,7 +270,7 @@ public class ExitPortal : MonoBehaviour
             _fill.transform.localScale = Vector3.one * (_fillScale * _progress);
 
         if (_ring != null)
-            _ring.color = inside ? _ringActiveColor : _ringColor;
+            _ring.color = Tinted(inside ? _ringActiveColor : _ringColor);
 
         // 게이지 바: 진행도만큼 가로로 늘어난다
         if (_barFill != null)

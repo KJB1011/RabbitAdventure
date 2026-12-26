@@ -195,7 +195,11 @@ public class IngameManager : MonoBehaviour
             node.gameObject.SetActive(false);
 
         if (_countdownUI != null) _countdownUI.SetActive(false);
-        if (_stageBackground != null && _stages.Length > 0) _stageBackground.color = _stages[0].backgroundTint;
+        if (_stages.Length > 0)
+        {
+            ApplyStageArt(_stages[0]);
+            if (_stageBackground != null) _stageBackground.color = _stages[0].backgroundTint;
+        }
 
         SoundManager.Instance?.CrossFadeBGM("BGM/BattleBGM", 1.5f);
 
@@ -503,6 +507,14 @@ public class IngameManager : MonoBehaviour
         if (_countdownText != null)
             _countdownText.text = string.Empty;
 
+        // 마지막 노드의 포털은 다음 구역이 아니라 결과 화면으로 간다 (흰색 포털)
+        bool isLastNode = _currentIndex == _nodes.Length - 1;
+        if (_exitPortal != null && !_nodes[_currentIndex].UsesOwnExitPortal)
+        {
+            _exitPortal.SetLabel(isLastNode ? "결과 화면으로 이동" : null); // null = 원래 문구·색
+            _exitPortal.SetTint(isLastNode ? Color.white : null);
+        }
+
         if (_nodes[_currentIndex].UsesOwnExitPortal)
         {
             // 연습방처럼 노드 안에서 이미 포털로 나왔다면 바로 이동
@@ -525,8 +537,14 @@ public class IngameManager : MonoBehaviour
         if (isBattle)
             _countdownPanel.Hide(() => hideDone = true);
 
+        if (isLastNode)
+        {
+            // 다음 구역이 없으므로 달려 나가지 않고 그 자리에서 바로 결과 화면을 기다린다
+            foreach (var p in PlayerController.All)
+                if (p != null) p.SetControllable(false);
+        }
         // 모든 플레이어: 오른쪽 화면 밖으로 퇴장 → 왼쪽 화면 밖에서 다음 구역으로 등장
-        if (PlayerController.All.Count > 0)
+        else if (PlayerController.All.Count > 0)
         {
             foreach (var p in PlayerController.All)
             {
@@ -634,6 +652,9 @@ public class IngameManager : MonoBehaviour
         foreach (var enemy in enemies)
             Destroy(enemy.gameObject);
         VFXManager.Instance.ClearAllBullets();
+        // 플레이어가 쏘아 둔 것도 지운다 (게임오버 때 시간이 멈춰 그대로 남아 있다. 설치기는 아래 ResetState에서 캐릭터별로 정리)
+        PlayerProjectile.ClearAll();
+        HomingMissile.ClearAll();
 
         // 모든 플레이어를 일으켜 (HP 가득) 각자 시작 자리로
         var players = PlayerController.All;
@@ -985,6 +1006,13 @@ public class IngameManager : MonoBehaviour
         return $"{stageName} · {NodeName(node)} ({reached}/{total})";
     }
 
+    // 스테이지의 배경 그림(고정된 하늘 + 흐르는 레이어)을 적용한다. 비어 있는 칸은 지금 그림을 그대로 둔다
+    void ApplyStageArt(StageData stage)
+    {
+        if (_stageBackground != null && stage.backgroundSprite != null) _stageBackground.sprite = stage.backgroundSprite;
+        if (_bgScroller != null) _bgScroller.SetLayerTextures(stage.layerTextures);
+    }
+
     // ── 스테이지 타이틀 ───────────────────────────────────────
     // 화면 가운데에 띠가 펼쳐지고 스테이지 이름이 떴다가 사라진다. 그동안 뒷배경 색이 바뀐다.
     IEnumerator StageIntroRoutine(StageData stage)
@@ -1008,8 +1036,7 @@ public class IngameManager : MonoBehaviour
             img.color = new Color(0f, 0f, 0f, 0f);
 
             yield return img.DOFade(1f, 0.35f).WaitForCompletion();
-            if (_stageBackground != null && stage.backgroundSprite != null) _stageBackground.sprite = stage.backgroundSprite;
-            if (_bgScroller != null) _bgScroller.SetLayerTextures(stage.layerTextures);
+            ApplyStageArt(stage);
             yield return new WaitForSeconds(0.15f);
             img.DOFade(0f, 0.5f).OnComplete(() => Destroy(fadeRoot));
         }

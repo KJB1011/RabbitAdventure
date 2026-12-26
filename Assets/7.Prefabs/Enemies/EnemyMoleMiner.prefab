@@ -358,8 +358,8 @@ MonoBehaviour:
   _groggyMax: 100
   _groggyTime: 6
   _groggyDamageBonus: 0.5
-  _dynamiteGroggy: 25
-  _dynamiteGroggyPhase2: 20
+  _dynamiteGroggy: 11.2
+  _dynamiteGroggyPhase2: 11.2
   _beamCrashGroggy: 45
   _dynamiteCount: 3
   _dynamiteFlight: 0.7

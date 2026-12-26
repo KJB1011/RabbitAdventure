@@ -180,6 +180,19 @@ public class RabbitMageSkills : CharacterSkills
 
     // 아직 발사되지 않고 플레이어 주위에 떠 있는 마력탄 (노드 이동으로 끊기면 지운다)
     readonly List<GameObject> _pendingOrbs = new();
+    readonly List<GameObject> _flying = new(); // 쏘아서 날아가는 중인 마력탄 (재시작 때 지운다. 지워지면 비행 코루틴도 스스로 끝난다)
+
+    void TrackFlying(GameObject go)
+    {
+        _flying.RemoveAll(g => g == null);
+        _flying.Add(go);
+    }
+
+    void ClearFlying()
+    {
+        foreach (var go in _flying) if (go != null) Destroy(go);
+        _flying.Clear();
+    }
 
     // 고른 기본기 강화 (스킬마다 하나만 고를 수 있다)
     bool _hasManaDrain, _hasEnergyBolt, _hasCombo, _hasSeeker;
@@ -681,6 +694,7 @@ public class RabbitMageSkills : CharacterSkills
     {
         var bolt = MakeSprite("EnergyBolt", _orbSprite, pos, 9, element == Element.None ? Magic(1f) : ElementColor(element), _boltSize * mul);
         if (bolt == null) yield break;
+        TrackFlying(bolt.gameObject);
         AddTrail(bolt.gameObject, 0.2f, _boltSize * 0.6f * mul);
 
         float hitRadius = _boltHitRadius * mul;
@@ -864,6 +878,7 @@ public class RabbitMageSkills : CharacterSkills
 
     IEnumerator WispFlight(SpriteRenderer wisp, EnemyBase target, int damage)
     {
+        TrackFlying(wisp.gameObject);
         Vector2 pos = wisp.transform.position;
         const float maxLife = 1.5f;
         float t = 0f;
@@ -1230,6 +1245,7 @@ public class RabbitMageSkills : CharacterSkills
     // 플레이어 바깥쪽으로 튀어 나갔다가 목표 지점으로 휘어 날아간다. 가는 길에 처음 닿은 적에게 피해
     IEnumerator OrbFlight(GameObject orb, Vector2 target)
     {
+        TrackFlying(orb);
         AddTrail(orb, 0.18f, 0.22f);
 
         Vector2 pos = orb.transform.position;
@@ -1323,6 +1339,7 @@ public class RabbitMageSkills : CharacterSkills
 
         var orb = MakeSprite("SplitOrb", _orbSprite, from, 8, Magic(1f), 0.4f);
         if (orb == null) yield break;
+        TrackFlying(orb.gameObject);
         AddTrail(orb.gameObject, 0.15f, 0.16f);
         StartCoroutine(RingBurst(from, 0.3f, 0.12f));
 
@@ -2174,6 +2191,7 @@ public class RabbitMageSkills : CharacterSkills
         _comboStacks = 0;
         _hasteUntil = 0f;
         Player.ClearSpeedModifier(WispSlowKey);
+        ClearFlying();
         ClearWisps();
         ConsumeElement();
         RefillMana();

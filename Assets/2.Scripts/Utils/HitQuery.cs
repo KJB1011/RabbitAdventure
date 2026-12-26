@@ -48,18 +48,21 @@ public static class HitQuery
     }
 
     // ── 적의 공격이 맞힐 대상 (플레이어의 몸) ────────────────────
+    // 보이는 범위(경고선·이펙트)보다 실제 판정을 조금 작게 한다 → 가장자리에 살짝 걸친 정도는 맞지 않는다.
+    // 적의 범위 공격은 모두 아래 두 함수를 거치므로 여기 한 곳에서 조절한다. (탄환 판정은 탄환 프리팹의 CircleCollider2D)
+    const float PlayerHitScale = 0.88f;
 
     public static Hits<Collider2D> PlayersInCircle(Vector2 center, float radius)
     {
         var list = ListPool<Collider2D>.Get();
-        Physics2D.OverlapCircle(center, radius, PlayerFilter, list);
+        Physics2D.OverlapCircle(center, radius * PlayerHitScale, PlayerFilter, list);
         return new Hits<Collider2D>(list);
     }
 
     public static Hits<RaycastHit2D> PlayersAlongRay(Vector2 from, Vector2 dir, float distance, float radius)
     {
         var list = ListPool<RaycastHit2D>.Get();
-        Physics2D.CircleCast(from, radius, dir, PlayerFilter, list, distance);
+        Physics2D.CircleCast(from, radius * PlayerHitScale, dir, PlayerFilter, list, distance);
         return new Hits<RaycastHit2D>(list);
     }
 

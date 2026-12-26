@@ -37,8 +37,8 @@ public class EnemyMoleMiner : EnemyController
     [SerializeField] float _groggyTime = 6f;
     [Tooltip("그로기 동안 추가로 받는 피해 비율 (늘어난 만큼은 따로 숫자로 보여 준다)")]
     [SerializeField] float _groggyDamageBonus = 0.5f;
-    [SerializeField] float _dynamiteGroggy = 25f;
-    [SerializeField] float _dynamiteGroggyPhase2 = 20f;
+    [SerializeField] float _dynamiteGroggy = 11.2f;
+    [SerializeField] float _dynamiteGroggyPhase2 = 11.2f;
     [SerializeField] float _beamCrashGroggy = 45f;
 
     [Header("다이너마이트")]
@@ -131,7 +131,7 @@ public class EnemyMoleMiner : EnemyController
     float _railOffset;
     float _starAngle;
 
-    // 배경 레이어(-1, -2)보다 위, 플레이어보다 아래
+    // 배경보다 위, 플레이어보다 아래
     const int RailOrder = 0;
     const int WarnOrder = 1;
 

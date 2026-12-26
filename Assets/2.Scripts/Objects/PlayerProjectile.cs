@@ -29,6 +29,8 @@ public class PlayerProjectile : MonoBehaviour
     readonly HashSet<ChestObject> _hitChests = new();
     static int _lastHitSoundFrame = -1; // 같은 프레임에 여러 적을 맞혀도 소리는 한 번
 
+    static readonly List<PlayerProjectile> _active = new(); // 지금 켜져 있는 투사체 (한꺼번에 지울 때 사용)
+
     /// <param name="damageRate">기본 공격력의 몇 배인지 (0.7 = 70%)</param>
     /// <param name="notifyType">적중 알림을 보낼 공격 종류 (null이면 알리지 않음 — 탄막 반사처럼 한꺼번에 많이 날릴 때)</param>
     /// <param name="easeOut">true면 빠르게 출발해서 끝으로 갈수록 느려진다 (날아가는 거리는 같다)</param>
@@ -75,12 +77,30 @@ public class PlayerProjectile : MonoBehaviour
         _traveled += step;
         HitAround();
 
-        if (_easeOut ? _elapsed >= _duration : _traveled >= _range)
-        {
-            _isFlying = false;
-            if (_sprite != null) _sprite.DOFade(0f, _fadeTime).OnComplete(Finish);
-        }
+        if (_easeOut ? _elapsed >= _duration : _traveled >= _range) FadeOut();
     }
+
+    // 판정을 끝내고 서서히 사라진다
+    void FadeOut()
+    {
+        _isFlying = false;
+        if (_sprite != null) _sprite.DOFade(0f, _fadeTime).OnComplete(Finish);
+    }
+
+    /// <summary>owner가 기본기로 날린 투사체를 거둔다 (필살기를 쓰는 순간. 차징 중에 앞서 쏜 기본기가 맞지 않게)</summary>
+    public static void FadeOutBasics(PlayerController owner)
+    {
+        foreach (var p in _active)
+            if (p._isFlying && p._owner == owner && p._notifyType == AttackType.Basic) p.FadeOut();
+    }
+
+    /// <summary>날아가는 투사체를 모두 바로 지운다 (노드 재시작)</summary>
+    public static void ClearAll()
+    {
+        for (int i = _active.Count - 1; i >= 0; i--) _active[i].Finish(); // 꺼지면서 목록에서 빠지므로 뒤에서부터
+    }
+
+    void OnEnable() => _active.Add(this);
 
     void HitAround()
     {
@@ -133,6 +153,7 @@ public class PlayerProjectile : MonoBehaviour
 
     void OnDisable()
     {
+        _active.Remove(this);
         _isFlying = false;
         if (_sprite != null) _sprite.DOKill();
     }

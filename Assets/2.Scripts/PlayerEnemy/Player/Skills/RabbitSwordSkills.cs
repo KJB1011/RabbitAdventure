@@ -339,6 +339,8 @@ public class RabbitSwordSkills : CharacterSkills
     // ── 필살기 ───────────────────────────────────────────────
     public override IEnumerator SpecialRoutine()
     {
+        PlayerProjectile.FadeOutBasics(Player); // 직전에 날린 기본기 검기가 차징 이펙트에 가려진 채 맞지 않게
+
         // 강화(섬광 질주·하늘 가르기·영검 해방)가 필살기를 통째로 바꾸는 경우
         if (OverridesSpecial)
         {
@@ -586,6 +588,7 @@ public class RabbitSwordSkills : CharacterSkills
         UnlockFlashFacing();
         EndSpiritBlade(finish: false);
         ClearSpecialTemp();
+        ClearPlantedSwords();
         ClearAttached(ref _chargeGlow);
         if (_shieldVisual != null) { _shieldVisual.DOKill(); _shieldVisual.gameObject.SetActive(false); }
     }
@@ -1150,6 +1153,14 @@ public class RabbitSwordSkills : CharacterSkills
         return true;
     }
 
+    readonly List<GameObject> _plantedSwords = new(); // 꽂아 둔 검 (노드 이동·재시작 때 지운다)
+
+    void ClearPlantedSwords()
+    {
+        foreach (var s in _plantedSwords) if (s != null) Destroy(s);
+        _plantedSwords.Clear();
+    }
+
     // 검 꽂기: 발밑에 검을 꽂아 일정 시간 주변 적에게 반복 피해
     IEnumerator SuperPlantRoutine()
     {
@@ -1166,6 +1177,8 @@ public class RabbitSwordSkills : CharacterSkills
         {
             // 쓴 순간의 "다음 공격 강화"를 검에 실어 보낸다 (검은 4초 동안 나중에 때리므로)
             var go = Instantiate(prefab, transform.position, Quaternion.identity);
+            _plantedSwords.RemoveAll(s => s == null);
+            _plantedSwords.Add(go);
             if (go.TryGetComponent(out PlayerSwordZone zone))
                 zone.Begin(this, _plantRadius * Player.RangeFor(SKILL.SUPER), _plantDuration, _plantTickInterval,
                            _plantDamageRate, Player.AttackEmpowerRate);

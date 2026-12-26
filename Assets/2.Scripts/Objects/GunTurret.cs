@@ -182,6 +182,12 @@ public class HomingMissile : MonoBehaviour
         return best;
     }
 
+    /// <summary>날아가는 유도탄을 모두 바로 지운다 (노드 재시작)</summary>
+    public static void ClearAll()
+    {
+        foreach (var m in FindObjectsByType<HomingMissile>(FindObjectsSortMode.None)) Destroy(m.gameObject);
+    }
+
     void Update()
     {
         if (_done) return;

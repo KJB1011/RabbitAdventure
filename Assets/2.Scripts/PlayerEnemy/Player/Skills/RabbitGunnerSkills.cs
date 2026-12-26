@@ -578,7 +578,7 @@ public class RabbitGunnerSkills : CharacterSkills
     public override void OnDashStarted(Vector2 startPos)
     {
         if (_hasBackstep) FireBuckshot();
-        if (_hasCasingBomb) StartCoroutine(CasingBombRoutine(startPos));
+        if (_hasCasingBomb) _thrownRoutines.Add(StartCoroutine(CasingBombRoutine(startPos)));
     }
 
     // 커서 쪽으로 부채꼴 산탄 (총알은 쓰지 않는다)
@@ -606,6 +606,7 @@ public class RabbitGunnerSkills : CharacterSkills
     IEnumerator CasingBombRoutine(Vector2 pos)
     {
         var go = new GameObject("CasingBomb");
+        _thrownObjects.Add(go);
         go.transform.position = pos;
         var sr = go.AddComponent<SpriteRenderer>();
         sr.sprite = Resources.Load<Sprite>("UI/AmmoBullet");
@@ -1044,7 +1045,7 @@ public class RabbitGunnerSkills : CharacterSkills
     {
         Vector2 from = MuzzleOf(_gun);
         Vector2 to = Player.ClampToMap(Utils.GetMousePos());
-        StartCoroutine(GrenadeFlight(from, to)); // 던지고 나면 플레이어는 바로 다른 행동 가능
+        _thrownRoutines.Add(StartCoroutine(GrenadeFlight(from, to))); // 던지고 나면 플레이어는 바로 다른 행동 가능
         SoundManager.Instance.PlaySFXPitch("SFX/Player_Dash", 1.4f, 0.6f); // 휙
         yield break;
     }
@@ -1092,6 +1093,9 @@ public class RabbitGunnerSkills : CharacterSkills
         }
 
         var nade = new GameObject("Grenade").AddComponent<SpriteRenderer>();
+        _thrownObjects.Add(nade.gameObject);
+        if (ring != null) _thrownObjects.Add(ring.gameObject);
+        if (fill != null) _thrownObjects.Add(fill.gameObject);
         nade.sprite = _grenadeSprite;
         if (_gun != null) nade.sharedMaterial = _gun.sharedMaterial;
         nade.sortingLayerID = layer;
@@ -1543,7 +1547,19 @@ public class RabbitGunnerSkills : CharacterSkills
         _specialTemp.Clear();
     }
 
-    // 노드 이동·재시작으로 특수기가 도중에 끊겼을 때 남는 것 정리 (빛, 감속, 포탑)
+    // 던져 놓은 수류탄·탄피 폭탄 (노드 이동·재시작 때 터지지 않게 지운다)
+    readonly List<Coroutine> _thrownRoutines = new();
+    readonly List<GameObject> _thrownObjects = new();
+
+    void ClearThrown()
+    {
+        foreach (var c in _thrownRoutines) if (c != null) StopCoroutine(c);
+        _thrownRoutines.Clear();
+        foreach (var go in _thrownObjects) if (go != null) Destroy(go);
+        _thrownObjects.Clear();
+    }
+
+    // 노드 이동·재시작으로 특수기가 도중에 끊겼을 때 남는 것 정리 (빛, 감속, 포탑, 던진 폭탄)
     void CleanupSuper()
     {
         ReturnFx(ref _overdriveFx);
@@ -1551,6 +1567,7 @@ public class RabbitGunnerSkills : CharacterSkills
         Player.SetMoveSpeedRate(1f);
         if (_turret != null) _turret.Despawn();
         _turret = null;
+        ClearThrown();
     }
 
     public override void OnResetState()
