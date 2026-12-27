@@ -31,6 +31,8 @@ public class ItemPickup : MonoBehaviour
     [SerializeField] Sprite _atkSprite;
     [SerializeField] Sprite _rangeSprite;
     [SerializeField] Sprite _critSprite;
+    [Tooltip("보석 그림은 다른 아이템 그림보다 커서 줄여서 보여준다")]
+    [SerializeField] float _gemScale = 0.6f;
 
     [Header("뒤쪽 빛 (Glow)")]
     [SerializeField] Sprite _glowSprite;                 // 부드러운 원형 빛 이미지 (ItemGlow)
@@ -47,6 +49,7 @@ public class ItemPickup : MonoBehaviour
     SpriteRenderer _glowRenderer; // Awake에서 자동으로 만든다
 
     Defines.ITEM _itemType;
+    Defines.GemType _gem; // _itemType이 GEM일 때 보석 종류
     Transform _playerTF;
     PlayerController _player;
     float _currentSpeed;
@@ -80,6 +83,14 @@ public class ItemPickup : MonoBehaviour
         UpdateSprite();
     }
 
+    /// <summary>보석 아이템으로 만든다 (그림·빛 색은 보석 종류를 따라간다)</summary>
+    public void SetGem(Defines.GemType gem)
+    {
+        _gem = gem;
+        if (_spriteRenderer != null) _spriteRenderer.transform.localScale = Vector3.one * _gemScale;
+        SetItemType(Defines.ITEM.GEM);
+    }
+
     private void UpdateSprite()
     {
         if (_spriteRenderer == null) return;
@@ -90,6 +101,7 @@ public class ItemPickup : MonoBehaviour
             Defines.ITEM.ATKUP => _atkSprite,
             Defines.ITEM.RANGEUP => _rangeSprite,
             Defines.ITEM.CRITRATEUP => _critSprite,
+            Defines.ITEM.GEM => SkillGemManager.Instance != null ? SkillGemManager.Instance.GemIcon(_gem) : null,
             _ => _goldSprite
         };
 
@@ -225,6 +237,11 @@ public class ItemPickup : MonoBehaviour
                 if (_player != null) _player.AddCritRate(1f);
                 effectText = "치명타 확률 + 1%";
                 break;
+
+            case Defines.ITEM.GEM:
+                // 보관함에 넣고 획득 문구를 띄우는 것까지 SkillGemManager가 맡는다
+                if (SkillGemManager.Instance != null) SkillGemManager.Instance.GiveGem(_player, _gem);
+                break;
         }
 
         // 텍스트는 _player null 여부와 무관하게 표시 (뒤쪽 빛과 같은 색으로)
@@ -242,6 +259,7 @@ public class ItemPickup : MonoBehaviour
             Defines.ITEM.ATKUP => _atkGlow,
             Defines.ITEM.RANGEUP => _rangeGlow,
             Defines.ITEM.CRITRATEUP => _critGlow,
+            Defines.ITEM.GEM => SkillGemManager.GemColor(_gem),
             _ => _goldGlow
         };
     }

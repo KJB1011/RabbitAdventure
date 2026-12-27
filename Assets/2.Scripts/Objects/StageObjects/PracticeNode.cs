@@ -5,6 +5,7 @@ using UnityEngine;
 /// 연습방 (게임 시작 전 준비하는 곳, 노드 0).
 /// - 가운데 위·아래: 허수아비 2개 (때리면 각각 DPS 측정)
 /// - 왼쪽 위: 공격하는 허수아비 (받아치기·회피 연습용, 맞아도 체력은 줄지 않는다)
+/// - 오른쪽 위 바닥: 조작법 안내판 (UIControlsGuide)
 /// - 오른쪽 포털: 모든 플레이어가 머무르면 게임 시작 (= 이 노드 완료)
 /// - 오른쪽 포털 아래 (테스트용): IngameManager 디버그 버튼을 누르면 나타나고, 모든 플레이어가 머무르면 고른 스테이지(2·3스테이지)부터 시작
 /// - 왼쪽 포털: 이 화면의 플레이어가 머무르면 캐릭터 선택 창 (인게임에 처음 들어왔을 때는 플레이어가 등장하기 전에 바로 열린다)
@@ -17,6 +18,8 @@ public class PracticeNode : NodeBase
     [Tooltip("공격하는 허수아비 (F키로 공격 켜기·끄기). 비우면 없음")]
     [SerializeField] EnemyAttackDummy _attackDummyPrefab;
     [SerializeField] Vector2 _attackDummyPos = new Vector2(-3f, 2.6f);
+    [Tooltip("조작법 안내판의 가운데 위치 (월드 좌표)")]
+    [SerializeField] Vector2 _guidePos = new Vector2(6.5f, 3.9f);
     [SerializeField] ExitPortal _startPortal;       // 오른쪽 (IngameManager의 출구 포털과 같은 것을 써도 된다)
     [SerializeField] ExitPortal _characterPortal;   // 왼쪽
     [SerializeField] UICharacterSelect _characterSelect;
@@ -50,11 +53,14 @@ public class PracticeNode : NodeBase
         if (_attackDummy == null && _attackDummyPrefab != null)
             _attackDummy = Instantiate(_attackDummyPrefab, _attackDummyPos, Quaternion.identity, transform);
         if (_attackDummy != null) _attackDummy.gameObject.SetActive(true);
+        if (_guide == null) _guide = UIControlsGuide.Create(transform, _guidePos);
+        _guide.gameObject.SetActive(true);
         OpenStartPortal();
         OpenCharacterPortal();
     }
 
     EnemyAttackDummy _attackDummy;
+    UIControlsGuide _guide;
 
     // ── 스테이지 바로가기 ─────────────────────────────────────
     bool _skipOpened; // 디버그 버튼으로 연 뒤인지 (캐릭터를 바꾸면 다시 열어 준다)
@@ -118,6 +124,7 @@ public class PracticeNode : NodeBase
         _startPortal.SetLabel(null); // 이후 노드에서는 원래 문구("다음 구역으로")
         if (_characterPortal != null) _characterPortal.Close();
         if (_stageSkipPortal != null) _stageSkipPortal.Close();
+        if (_guide != null) _guide.gameObject.SetActive(false);
         foreach (var dummy in _dummies)
             if (dummy != null) dummy.gameObject.SetActive(false);
         if (_attackDummy != null)

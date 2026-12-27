@@ -301,8 +301,6 @@ public class PlayerController : MonoBehaviour
         }
 
         _trailRenderer = GetComponent<TrailRenderer>();
-        _trailBaseWidth = _trailRenderer.widthMultiplier;   // 질풍베기 후 되돌릴 원래 값
-        _trailBaseColor = _trailRenderer.startColor;
         _spriteRenderer = transform.GetChild(0).GetComponent<SpriteRenderer>();
         _trailRenderer.enabled = false;
         _spriteRenderer.flipX = true;
@@ -332,6 +330,8 @@ public class PlayerController : MonoBehaviour
             }
             _uiPlayerSkill.SetCoolDown(Defines.SKILL.SUB, SubSkillCooldownRatio);
         }
+        _uiPlayerSkill.SetDashCharges(_dashCharges, _maxDashCharges,
+                                      SubCdDuration > 0f ? 1f - Mathf.Clamp01(_subSkillCooldown / SubCdDuration) : 0f);
         if (_superSkillCooldown > 0)
         {
             _superSkillCooldown -= Time.deltaTime;
@@ -944,16 +944,6 @@ public class PlayerController : MonoBehaviour
         transform.position = new Vector3(target.x, target.y, transform.position.z);
         _trailRenderer.Clear();
     }
-
-    /// <summary>회피기 꼬리(Trail)를 굵고 밝게 / 원래대로 (질풍베기의 잔상 연출)</summary>
-    public void SetTrailBoost(bool on)
-    {
-        if (_trailRenderer == null) return;
-        _trailRenderer.widthMultiplier = on ? _trailBaseWidth * 2.2f : _trailBaseWidth;
-        _trailRenderer.startColor = on ? new Color(0.85f, 0.95f, 1f, 1f) : _trailBaseColor;
-    }
-    float _trailBaseWidth = 1f;
-    Color _trailBaseColor = Color.white;
 
     public void RaiseDashStarted() => OnDashStarted?.Invoke();
     public void RaiseDashEnded() => OnDashEnded?.Invoke();

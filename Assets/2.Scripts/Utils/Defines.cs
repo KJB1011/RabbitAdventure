@@ -43,6 +43,7 @@ public class Defines
         ATKUP,
         RANGEUP,
         CRITRATEUP,
+        GEM,        // 스킬 보석 (종류는 ItemPickup.SetGem으로 따로 정한다)
     }
 
     // 토끼 검사 기본기 모양 (PlayerAttack이 그리고, 숙련도 강화가 바꾼다)

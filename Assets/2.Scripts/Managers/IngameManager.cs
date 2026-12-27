@@ -532,6 +532,9 @@ public class IngameManager : MonoBehaviour
             yield return new WaitForSeconds(3f);
         }
 
+        // 보관함이 가득 차 보석 창이 떠 있으면 다 고를 때까지 기다렸다가 출발한다
+        yield return new WaitUntil(() => !UIGemSocket.IsOpen);
+
         // 중간 결과창은 플레이어가 이동하는 동안 함께 닫는다
         bool hideDone = !isBattle; // 띄우지 않았으면 닫을 것도 없다
         if (isBattle)

@@ -11,7 +11,7 @@ using static Defines;
 ///     루비 = 피해 / 사파이어 = 쿨타임·마나 감소 (기본기는 공격 속도) / 에메랄드 = 범위 (총잡이 기본기는 탄 크기) / 다이아 = 치명타 확률·피해
 /// - 같은 보석이 3개가 되면 그 보석에 정해진 강화가 붙는다 (강화 데이터 SkillUpgradeSO.gem).
 /// - 다른 보석을 박으면 확인 뒤 기존 보석(과 강화)이 사라지고 새 보석으로 바뀐다.
-/// - 전투·스테이지가 끝나면 플레이어마다 무작위 보석 하나가 보관함(칸 수 제한)에 들어온다. 상점에서 골라 살 수도 있다.
+/// - 전투·스테이지가 끝나거나 상자에서 나온 보석을 주우면 플레이어마다 무작위 보석 하나가 보관함(칸 수 제한)에 들어온다. 상점에서 골라 살 수도 있다.
 ///   보관함의 보석은 상점의 보석함 버튼으로 박는다. 보관함이 가득이면 보관함 보석과 바꾸거나 넘긴다.
 /// </summary>
 public class SkillGemManager : MonoBehaviour
@@ -313,6 +313,11 @@ public class SkillGemManager : MonoBehaviour
 
     // ── 보석 얻기 ─────────────────────────────────────────────
 
+    public static GemType RandomGem() => (GemType)UnityEngine.Random.Range((int)GemType.Ruby, (int)GemType.Diamond + 1);
+
+    /// <summary>상자에서 나온 보석을 주웠을 때: 주운 플레이어는 그 보석을, 다른 플레이어도 무작위로 하나씩 받는다</summary>
+    public void GiveGem(PlayerController picker, GemType gem) => StartCoroutine(RewardRoutine(picker, gem));
+
     /// <summary>스테이지 보상: 플레이어마다 무작위 보석 하나를 보관함에 넣는다</summary>
     public IEnumerator StageRewardRoutine() => RewardRoutine();
 
@@ -323,13 +328,14 @@ public class SkillGemManager : MonoBehaviour
     /// 플레이어마다 무작위 보석 하나를 보관함에 넣는다 (박는 것은 상점의 보석함에서).
     /// 보관함이 가득이면 보관함의 보석 하나와 바꾸거나 넘기는 창을 띄운다 (한 명씩 차례로)
     /// </summary>
-    IEnumerator RewardRoutine()
+    /// <param name="picker">상자에서 나온 보석을 주운 플레이어 (picked를 그대로 받는다. 나머지 플레이어는 무작위)</param>
+    IEnumerator RewardRoutine(PlayerController picker = null, GemType picked = GemType.None)
     {
         var players = new List<PlayerController>(PlayerController.All);
         foreach (var player in players)
         {
             if (player == null) continue;
-            var gem = (GemType)UnityEngine.Random.Range(1, 5);
+            var gem = picked != GemType.None && player == picker ? picked : RandomGem();
 
             // 보관함이 가득인데 보석함을 열어 둔 상태면, 닫거나 자리를 비울 때까지 기다린다 (창이 겹치지 않게)
             if (!CanStore(player)) yield return new WaitUntil(() => !UIGemSocket.IsOpen || CanStore(player));

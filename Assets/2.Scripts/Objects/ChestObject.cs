@@ -3,7 +3,7 @@ using UnityEngine;
 
 /// <summary>
 /// 상자 오브젝트를 관리하는 스크립트.
-/// 부서지면: 골드(고정 개수) + HP(반드시 1개) + 낮은 확률로 능력치 아이템 1개를 떨어뜨린다.
+/// 부서지면: 골드·보석(고정 개수) + HP(반드시 1개) + 낮은 확률로 능력치 아이템 1개를 떨어뜨린다.
 /// </summary>
 public class ChestObject : MonoBehaviour
 {
@@ -12,6 +12,8 @@ public class ChestObject : MonoBehaviour
     [Header("아이템 드롭 설정")]
     [SerializeField] GameObject _itemPrefab;
     [SerializeField] int _goldDropCount = 2;                     // 골드 아이템 개수 (고정, 금액은 ItemPickup에서)
+    [Tooltip("스킬 보석 개수 (종류는 무작위)")]
+    [SerializeField] int _gemDropCount = 1;
     [SerializeField] bool _alwaysDropHp = true;                   // HP 아이템을 반드시 1개 떨어뜨릴지
     [Tooltip("공격력 +1 아이템이 나올 확률 (능력치 아이템과 따로 굴린다)")]
     [SerializeField, Range(0f, 1f)] float _atkDropChance = 0.5f;
@@ -132,7 +134,8 @@ public class ChestObject : MonoBehaviour
             var pickup = go.GetComponent<ItemPickup>();
             if (pickup != null)
             {
-                pickup.SetItemType(itemType);
+                if (itemType == Defines.ITEM.GEM) pickup.SetGem(SkillGemManager.RandomGem());
+                else pickup.SetItemType(itemType);
                 pickup.JumpTo(landPos);
                 dropped.Add(pickup);
             }
@@ -148,6 +151,11 @@ public class ChestObject : MonoBehaviour
         // ① 골드: 고정 개수
         for (int i = 0; i < _goldDropCount; i++)
             drops.Add(Defines.ITEM.GOLD);
+
+        // 보석: 고정 개수
+        if (SkillGemManager.Instance != null)
+            for (int i = 0; i < _gemDropCount; i++)
+                drops.Add(Defines.ITEM.GEM);
 
         // ② HP: 반드시 1개
         if (_alwaysDropHp)

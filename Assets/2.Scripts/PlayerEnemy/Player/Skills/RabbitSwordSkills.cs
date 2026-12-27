@@ -108,9 +108,9 @@ public class RabbitSwordSkills : CharacterSkills
     [SerializeField] float _flashFinishRate = 12f;       // 마지막 X자 베기 (화면의 모든 적)
 
     [Header("필살기 강화: 하늘 가르기")]
-    [SerializeField] float _skyRiseTime = 0.25f;
-    [SerializeField] float _skyAimTime = 0.6f;           // 떨어질 자리를 커서로 고르는 시간
-    [SerializeField] float _skyFallTime = 0.12f;
+    [SerializeField] float _skyRiseTime = 0.3f;
+    [SerializeField] float _skyAimTime = 1.05f;          // 떨어질 자리를 커서로 고르는 시간
+    [SerializeField] float _skyFallTime = 0.15f;
     [SerializeField] float _skyImpactRadius = 2.5f;
     [SerializeField] float _skyImpactRate = 25f;
     [SerializeField] int _skyCrackCount = 5;
@@ -693,15 +693,11 @@ public class RabbitSwordSkills : CharacterSkills
         _galeHitEnemies.Clear();
         _galeHitChests.Clear();
         _dashFxOn = true;
-        _dashFxStart = _lastGhostPos = transform.position;
+        _lastGhostPos = transform.position;
         _dashGhosts = 0;
 
-        // 질풍베기: 바람 소리 + 굵고 밝은 꼬리(잔상)
-        if (_hasGale)
-        {
-            SoundManager.Instance.PlaySFXVaried("SFX/Gen_Wind", 0.05f);
-            Player.SetTrailBoost(true);
-        }
+        // 질풍베기: 바람 소리 (바람 줄기는 방향이 정해지는 OnDashAim에서)
+        if (_hasGale) SoundManager.Instance.PlaySFXVaried("SFX/Gen_Wind", 0.05f);
     }
 
     /// <summary>대쉬로 움직이는 매 프레임 (질풍: 지나가는 자리의 적을 벤다 / 방패 돌진: 앞쪽 탄환 반사)</summary>
@@ -737,9 +733,8 @@ public class RabbitSwordSkills : CharacterSkills
     /// <summary>대쉬가 끝난 순간 (도약의 일격: 다음 공격 강화 준비 / 방패 돌진: 방패 내리기)</summary>
     public override void OnDashFinished()
     {
-        Player.SetTrailBoost(false);
-        if (_dashFxOn && _hasGale) GaleCutFx(_dashFxStart, transform.position);
-        _dashFxOn = false;
+        _dashFxOn = false; // 질풍베기의 바람 줄기는 이때부터 잦아든다
+        _galeEnd = transform.position;
         if (_hasDashEmpower) SetDashEmpowerReady(true);
         if (_hasDoubleDash) StartDashHaste();
         if (_hasShield) HideShield();
@@ -790,6 +785,7 @@ public class RabbitSwordSkills : CharacterSkills
     {
         _dashDir = dir.sqrMagnitude > 0.0001f ? dir.normalized : Vector2.right;
         PlaySpark(transform.position, -_dashDir); // 박차고 나가는 반대쪽으로 흰 입자
+        if (_hasGale) StartCoroutine(GaleFx(_dashDir));
         if (!_hasShield) return;
         _shieldReflected = 0;
         ShowShield();
@@ -916,7 +912,7 @@ public class RabbitSwordSkills : CharacterSkills
 
     // 회피기 연출 상태 (순간이동은 OnDashBegin을 거치지 않으므로 꺼진 채로 남는다)
     bool _dashFxOn;
-    Vector2 _dashFxStart, _lastGhostPos;
+    Vector2 _lastGhostPos;
     int _dashGhosts;
 
     // 일정 거리를 갈 때마다 푸른 잔상 (시간 기준이면 빠른 구간에서 듬성해진다)
@@ -932,16 +928,74 @@ public class RabbitSwordSkills : CharacterSkills
         }
     }
 
-    // 질풍베기: 지나온 길을 따라 바람 칼날 세 줄
-    void GaleCutFx(Vector2 from, Vector2 to)
+    // 질풍베기: 돌진하는 "동안" 몸을 따라 자라나는 바람.
+    // - 줄기: 출발점에서 몸까지 이어지는 세 가닥이 서로 꼬이며 흐른다
+    // - 앞바람: 몸 앞에서 바람을 가르는 초승달
+    // 돌진이 끝나면 줄기의 꼬리가 몸 쪽으로 따라붙으며 옅어지고, 앞바람은 앞으로 퍼지며 사라진다
+    IEnumerator GaleFx(Vector2 dir)
     {
-        Vector2 dir = to - from;
-        if (dir.sqrMagnitude < 0.25f) return;
-        Vector2 side = new Vector2(-dir.y, dir.x).normalized * (_galeHitRadius * 0.55f);
-        StartCoroutine(SlashLine(from, to, 0.09f, 0.2f, SlashBlue));
-        StartCoroutine(SlashLine(from + dir * 0.15f + side, to - dir * 0.1f + side, 0.04f, 0.16f, SlashBlue));
-        StartCoroutine(SlashLine(from + dir * 0.1f - side, to - dir * 0.15f - side, 0.04f, 0.16f, SlashBlue));
+        const int Strands = 3, Points = 20, BowPoints = 16;
+        const float FadeTime = 0.22f;
+        Vector2 side = new Vector2(-dir.y, dir.x);
+        Vector2 start = transform.position;
+        int order = Player.CharSprite != null ? Player.CharSprite.sortingOrder : GroundOrder;
+
+        var root = Temp(new GameObject("GaleFx"));
+        var strands = new LineRenderer[Strands];
+        for (int i = 0; i < Strands; i++)
+        {
+            strands[i] = MakeLine(root.transform, 1f, SlashBlue, order - 1);
+            strands[i].positionCount = Points;
+            // 꼬리는 가늘고, 몸 가까이에서 굵어졌다가 끝이 뾰족하게 모인다
+            strands[i].widthCurve = new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(0.75f, 1f), new Keyframe(1f, 0.15f));
+        }
+        var bow = MakeLine(root.transform, 1f, Color.white, order + 1);
+        bow.positionCount = BowPoints;
+        bow.widthCurve = new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(0.5f, 1f), new Keyframe(1f, 0f));
+
+        float time = 0f, fade = 0f;
+        while (fade < 1f && root != null)
+        {
+            time += Time.deltaTime;
+            if (!_dashFxOn) fade = Mathf.Min(1f, fade + Time.deltaTime / FadeTime);
+
+            Vector2 head = _dashFxOn ? (Vector2)transform.position : _galeEnd;
+            Vector2 tail = Vector2.Lerp(start, head, fade * fade * (3f - 2f * fade)); // 끝나면 꼬리가 따라붙는다
+            float full = Vector2.Distance(start, head);
+            float power = Mathf.Clamp01(full / 1.5f); // 막 출발했거나 아주 짧은 돌진이면 약하게
+            float alpha = power * (1f - fade);
+
+            for (int i = 0; i < Strands; i++)
+            {
+                bool center = i == 0;
+                float phase = i * Mathf.PI; // 양옆 두 가닥은 서로 반대로 굽이친다
+                for (int p = 0; p < Points; p++)
+                {
+                    float s = p / (float)(Points - 1);
+                    float sway = center ? 0f : Mathf.Sin(s * 7f - time * 22f + phase) * Mathf.Sin(s * Mathf.PI) * _galeHitRadius * 0.6f * power;
+                    strands[i].SetPosition(p, Vector2.Lerp(tail, head, s) + side * sway);
+                }
+                strands[i].widthMultiplier = (center ? 0.34f : 0.13f) * power * (1f - 0.5f * fade);
+                Color c = center ? SlashBlue : Color.white;
+                strands[i].startColor = new Color(c.r, c.g, c.b, 0f);
+                strands[i].endColor = new Color(c.r, c.g, c.b, (center ? 0.6f : 0.85f) * alpha);
+            }
+
+            Vector2 bowCenter = head + dir * (0.7f * fade);
+            float bowRadius = _galeHitRadius * (0.85f + 0.5f * fade);
+            for (int p = 0; p < BowPoints; p++)
+            {
+                float a = Mathf.Lerp(-75f, 75f, p / (float)(BowPoints - 1)) * Mathf.Deg2Rad;
+                bow.SetPosition(p, bowCenter + (dir * Mathf.Cos(a) + side * Mathf.Sin(a)) * bowRadius);
+            }
+            bow.widthMultiplier = 0.2f * power * (1f - fade);
+            bow.startColor = bow.endColor = new Color(0.9f, 0.97f, 1f, 0.9f * alpha);
+            yield return null;
+        }
+        if (root != null) Destroy(root);
     }
+
+    Vector2 _galeEnd; // 돌진이 끝난 자리 (그 뒤에 움직여도 바람은 여기서 사라진다)
 
     /// <summary>순간이동: 미끄러지지 않고 바로 이동 + 도착 지점 주변 탄환 제거 (이동 중 무적 없음)</summary>
     public IEnumerator BlinkRoutine()
@@ -1624,6 +1678,8 @@ public class RabbitSwordSkills : CharacterSkills
         float ringSize = ringSprite != null ? Mathf.Max(0.01f, ringSprite.bounds.size.x) : 1f;
         mark.transform.localScale = Vector3.one * (radius * 2f / ringSize);
         Vector2 target = Player.ClampToMap(Utils.GetMousePos());
+        mark.transform.position = target;
+        StartCoroutine(RingFx(mark.transform, radius * 2f, radius, 0.1f, _skyAimTime, SlashBlue)); // 바깥 고리가 표시까지 좁혀지면 떨어진다
         t = 0f;
         while (t < _skyAimTime)
         {

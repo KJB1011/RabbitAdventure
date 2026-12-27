@@ -9,6 +9,7 @@ using static Defines;
 /// 보석함 창. 씬에 미리 두지 않고 열 때 코드로 만든다 (UIRunResult와 같은 방식).
 /// 위: 보관함 칸 (보관한 보석을 골라서) / 아래: 스킬 4개 (고른 보석을 박는다).
 /// - OpenStorage: Tab(하단 상태 패널) 또는 상점의 보석함 버튼. "닫기"나 Tab을 누를 때까지 여러 개 박을 수 있다.
+///   고른 보석을 버릴 수도 있다 (확인창을 거친다).
 /// - OpenFullStorage: 보상으로 보석을 얻었는데 보관함이 가득일 때. 새 보석이 위에 표시되고,
 ///   보관함 보석을 박아서 자리를 비우거나 (새 보석이 그 자리에 들어간다), 보관함 보석 하나와 바꾸거나, 넘긴다.
 /// 다른 보석이 박힌 스킬을 고르면 "기존 보석이 사라진다" 확인창을 띄운다.
@@ -46,7 +47,8 @@ public class UIGemSocket : MonoBehaviour
     float _rowsTop;
     readonly RectTransform[] _rows = new RectTransform[4];
     RectTransform _confirm;
-    UnityEngine.UI.Button _swapButton;
+    UnityEngine.UI.Button _swapButton;    // 가득일 때만
+    UnityEngine.UI.Button _discardButton; // 보석함일 때만
 
     SkillGemManager Gems => SkillGemManager.Instance;
 
@@ -158,16 +160,21 @@ public class UIGemSocket : MonoBehaviour
         _rowsTop = StorageTop + StorageH;
         for (int i = 0; i < 4; i++) BuildRow(i);
 
-        // 아래 버튼: 보석함 = [닫기] / 가득일 때 = [고른 보석과 바꾸기] [넘기기]
+        // 아래 버튼: 보석함 = [고른 보석 버리기] [닫기] / 가득일 때 = [고른 보석과 바꾸기] [넘기기]
         const float BtnW = 320f, BtnGap = 40f;
+        float bx = (PanelW - (2 * BtnW + BtnGap)) / 2f;
         float by = panelH - 84f;
         if (_pending != GemType.None)
         {
-            float bx = (PanelW - (2 * BtnW + BtnGap)) / 2f;
             _swapButton = Button(_panel, bx, by, BtnW, 64f, "고른 보석과 바꾸기", new Color(0.8f, 0.45f, 0.3f), SwapSelected);
             Button(_panel, bx + BtnW + BtnGap, by, BtnW, 64f, "넘기기", new Color(0.35f, 0.35f, 0.42f), () => Finish(false));
         }
-        else Button(_panel, (PanelW - BtnW) / 2f, by, BtnW, 64f, "닫기", new Color(0.35f, 0.35f, 0.42f), () => Finish(false));
+        else
+        {
+            _discardButton = Button(_panel, bx, by, BtnW, 64f, "고른 보석 버리기", new Color(0.8f, 0.35f, 0.3f), OpenDiscardConfirm);
+            _discardButton.interactable = false; // 보석을 고르면 켜진다 (BuildStorage)
+            Button(_panel, bx + BtnW + BtnGap, by, BtnW, 64f, "닫기", new Color(0.35f, 0.35f, 0.42f), () => Finish(false));
+        }
 
         RefreshRows();
         if (Gems != null) Gems.OnGemsChanged += HandleGemsChanged;
@@ -186,7 +193,7 @@ public class UIGemSocket : MonoBehaviour
         int size = Gems != null ? Gems.StorageSize : 3;
         int count = stored != null ? stored.Count : 0;
         string guide = _pending != GemType.None ? "보관함 보석을 박아 자리를 비우거나, 버릴 보석을 골라 바꾸거나, 넘기세요"
-                     : count > 0 ? "보관함에서 박을 보석을 고르세요"
+                     : count > 0 ? "보관함에서 박거나 버릴 보석을 고르세요"
                      : "보관한 보석이 없어요";
         Text(_storageArea, 0, StorageTop - 6, PanelW, 34, $"{guide} ({count}/{size})", 26, SubText, TextAlignmentOptions.Center);
 
@@ -218,6 +225,7 @@ public class UIGemSocket : MonoBehaviour
         }
 
         if (_swapButton != null) _swapButton.interactable = _storedIndex >= 0;
+        if (_discardButton != null) _discardButton.interactable = _storedIndex >= 0;
     }
 
     void SelectStored(int index)
@@ -353,16 +361,45 @@ public class UIGemSocket : MonoBehaviour
         if (_finished || _confirm != null || Gems == null || _gem == GemType.None) return;
         if (!Gems.CanSocket(_player, skill, _gem)) return;
 
-        if (Gems.WillReplace(_player, skill, _gem)) OpenConfirm(skill);
+        if (Gems.WillReplace(_player, skill, _gem)) OpenReplaceConfirm(skill);
         else Socket(skill);
     }
 
-    void OpenConfirm(SKILL skill)
+    // 다른 보석이 박힌 스킬에 넣으려 할 때
+    void OpenReplaceConfirm(SKILL skill)
     {
         var cur = Gems.GetGem(_player, skill);
         int count = Gems.GetCount(_player, skill);
         var chosen = Gems.GetChosen(_player, skill);
+        string msg = $"{SkillGemManager.SkillName(skill)}에는 이미 {ColoredName(cur, $" {count}개")}" +
+                     (chosen != null ? $"와 강화 '{chosen.upgradeName}'" : "") + "가 있어요.\n" +
+                     $"{ColoredName(_gem)}을(를) 넣으면 기존 보석은 사라져요.";
+        OpenConfirm("정말 넣을까요?", msg, () => Socket(skill));
+    }
 
+    // 고른 보관함 보석을 버리려 할 때
+    void OpenDiscardConfirm()
+    {
+        if (_finished || _confirm != null || Gems == null || _storedIndex < 0) return;
+        OpenConfirm("정말 버릴까요?", $"{ColoredName(_gem, " 1개")}를 버려요.\n버린 보석은 되찾을 수 없어요.", DiscardSelected);
+    }
+
+    void DiscardSelected()
+    {
+        int index = _storedIndex;
+        // 선택부터 푼다 (꺼내는 순간 HandleGemsChanged가 보관함과 스킬 줄을 다시 그린다)
+        _storedIndex = -1;
+        _gem = GemType.None;
+        Gems.TakeStored(_player, index);
+        SoundManager.Instance.PlaySFXPitch("SFX/Gen_TipPing", 0.7f, 0.6f);
+    }
+
+    static string ColoredName(GemType gem, string suffix = "") =>
+        $"<color=#{ColorUtility.ToHtmlStringRGB(SkillGemManager.GemColor(gem))}>{SkillGemManager.GemName(gem)}{suffix}</color>";
+
+    // "예"를 누르면 onYes를 실행하는 확인창
+    void OpenConfirm(string title, string msg, Action onYes)
+    {
         _confirm = NewRect("Confirm", transform);
         _confirm.anchorMin = Vector2.zero; _confirm.anchorMax = Vector2.one;
         _confirm.offsetMin = _confirm.offsetMax = Vector2.zero;
@@ -376,14 +413,12 @@ public class UIGemSocket : MonoBehaviour
         ol.effectColor = new Color(Warn.r, Warn.g, Warn.b, 0.8f);
         ol.effectDistance = new Vector2(3f, -3f);
 
-        Text(box, 0, 26, 760, 44, "정말 넣을까요?", 34, Warn, TextAlignmentOptions.Center, bold: true);
-        string msg = $"{SkillGemManager.SkillName(skill)}에는 이미 <color=#{ColorUtility.ToHtmlStringRGB(SkillGemManager.GemColor(cur))}>{SkillGemManager.GemName(cur)} {count}개</color>" +
-                     (chosen != null ? $"와 강화 '{chosen.upgradeName}'" : "") + "가 있어요.\n" +
-                     $"<color=#{ColorUtility.ToHtmlStringRGB(SkillGemManager.GemColor(_gem))}>{SkillGemManager.GemName(_gem)}</color>을(를) 넣으면 기존 보석은 사라져요.";
+        Text(box, 0, 26, 760, 44, title, 34, Warn, TextAlignmentOptions.Center, bold: true);
+
         var t = Text(box, 30, 86, 700, 120, msg, 25, Color.white, TextAlignmentOptions.Center);
         t.textWrappingMode = TextWrappingModes.Normal;
 
-        Button(box, 110, 226, 250, 64, "예", new Color(0.8f, 0.35f, 0.3f), () => { CloseConfirm(); Socket(skill); });
+        Button(box, 110, 226, 250, 64, "예", new Color(0.8f, 0.35f, 0.3f), () => { CloseConfirm(); onYes(); });
         Button(box, 400, 226, 250, 64, "아니오", new Color(0.35f, 0.35f, 0.42f), CloseConfirm);
         box.localScale = Vector3.one * 0.9f;
         box.DOScale(1f, 0.15f).SetEase(Ease.OutBack).SetUpdate(true).SetTarget(this);

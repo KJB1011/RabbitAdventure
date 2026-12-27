@@ -1495,9 +1495,9 @@ MonoBehaviour:
   _flashSlashInterval: 0.1
   _flashSlashRate: 6
   _flashFinishRate: 12
-  _skyRiseTime: 0.25
-  _skyAimTime: 0.6
-  _skyFallTime: 0.12
+  _skyRiseTime: 0.3
+  _skyAimTime: 1.05
+  _skyFallTime: 0.15
   _skyImpactRadius: 2.5
   _skyImpactRate: 25
   _skyCrackCount: 5
