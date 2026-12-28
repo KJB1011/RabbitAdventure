@@ -50,6 +50,7 @@ public class EnemyMirrorSlime : EnemyController
 
     readonly List<MirrorSlimeDecoy> _decoys = new();
     readonly List<GameObject> _spawned = new();
+    protected override List<GameObject> SpawnedObjects => _spawned;
     Vector3 _spriteBaseScale;
     int _patternIndex;
 

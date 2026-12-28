@@ -11,6 +11,9 @@ public class CrystalSeed : EnemyController
     GameObject _warn;
     bool _landed;
 
+    protected override System.Collections.Generic.List<GameObject> SpawnedObjects
+        => _warn != null ? new System.Collections.Generic.List<GameObject> { _warn } : null;
+
     public void Init(EnemyCrystalScorpion owner, int hp)
     {
         _owner = owner;

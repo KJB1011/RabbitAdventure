@@ -1486,13 +1486,16 @@ MonoBehaviour:
   _plantDuration: 4
   _plantTickInterval: 0.5
   _plantDamageRate: 1.2
-  _multiSlashCount: 4
-  _multiSlashExtraRate: 3
-  _multiSlashInterval: 0.12
+  _multiStanceTime: 0.3
+  _multiFirstRate: 22
+  _multiFollowDelay: 1
+  _multiSlashCount: 5
+  _multiSlashRate: 4
+  _multiSlashInterval: 0.08
   _flashStanceTime: 0.2
   _flashMaxTargets: 6
   _flashSlashCount: 3
-  _flashSlashInterval: 0.1
+  _flashSlashInterval: 0.07
   _flashSlashRate: 6
   _flashFinishRate: 12
   _skyRiseTime: 0.3

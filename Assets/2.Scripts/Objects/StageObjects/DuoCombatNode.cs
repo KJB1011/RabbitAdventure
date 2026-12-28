@@ -150,6 +150,7 @@ public class DuoCombatNode : NodeBase
     // 패턴은 적 자신에게서 실행한다 → 그 적이 죽으면(StopAllCoroutines) 패턴도 함께 멈춘다
     IEnumerator Run(EnemyController enemy, IEnumerator pattern)
     {
+        while (Alive(enemy) && enemy.IsFrozen) yield return null; // 멈춰 있으면 풀린 뒤에 시작
         if (!Alive(enemy)) yield break;
 
         bool done = false;

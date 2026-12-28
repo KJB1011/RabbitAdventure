@@ -82,7 +82,7 @@ public class Defines
         SuperParry = 11,          // 받아치기: 자세 중 맞으면 반격 (성공 시 쿨타임 감소)
         SuperSwordPlant = 12,     // 검 꽂기: 설치형 지속 피해
         // ── 필살기 ──
-        SpecialMultiSlash = 13,   // 연속 일섬: 기본 일섬 뒤 추가 섬격
+        SpecialMultiSlash = 13,   // 연속 일섬: 적을 멈추고 자세를 잡은 뒤 화면을 가르며 연속 베기
         SpecialFlashDash = 14,    // 섬광 질주
         SpecialSkySplit = 15,     // 하늘 가르기
         SpecialSpiritBlade = 16,  // 영검 해방

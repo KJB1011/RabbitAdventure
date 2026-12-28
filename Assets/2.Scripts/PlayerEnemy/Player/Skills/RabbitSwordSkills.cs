@@ -93,16 +93,19 @@ public class RabbitSwordSkills : CharacterSkills
 
     // ── 필살기 ──
     [Header("필살기 강화: 연속 일섬")]
-    [SerializeField] int _multiSlashCount = 4;           // 첫 일섬 뒤 추가 섬격 수
-    [SerializeField] float _multiSlashExtraRate = 3f;
-    [SerializeField] float _multiSlashInterval = 0.12f;
+    [SerializeField] float _multiStanceTime = 0.3f;      // 자세를 잡는 시간 (누른 순간부터 무적, 적은 멈춘다)
+    [SerializeField] float _multiFirstRate = 22f;        // 화면을 가르는 큰 참격
+    [SerializeField] float _multiFollowDelay = 1f;       // 큰 참격 뒤 추가타가 터질 때까지
+    [SerializeField] int _multiSlashCount = 5;           // 추가타 횟수
+    [SerializeField] float _multiSlashRate = 4f;         // 추가타 한 번마다
+    [SerializeField] float _multiSlashInterval = 0.08f;
 
     [Header("필살기 강화: 섬광 질주")]
     [SerializeField] float _flashStanceTime = 0.2f;
     [SerializeField] int _flashMaxTargets = 6;
     [SerializeField] int _flashSlashCount = 3;           // 적마다 베는 횟수
     [SerializeField] float _flashMoveTime = 0.05f;       // 적을 가로질러 지나가는 시간
-    [SerializeField] float _flashSlashInterval = 0.1f;   // 지나간 뒤 다음 베기까지
+    [SerializeField] float _flashSlashInterval = 0.07f;  // 지나간 뒤 다음 베기까지
     [SerializeField] float _flashPassDistance = 1.7f;    // 적을 지나쳐서 멈추는 거리
     [SerializeField] float _flashSlashRate = 6f;
     [SerializeField] float _flashFinishRate = 12f;       // 마지막 X자 베기 (화면의 모든 적)
@@ -160,6 +163,7 @@ public class RabbitSwordSkills : CharacterSkills
         if (Player != null) Player.OnAttackHit -= OnBasicHitFx;
         if (Player != null && Player.Attack != null) Player.Attack.OnSwing -= OnSwingFx;
         ClearSpecialTemp();
+        UnfreezeEnemies();
     }
 
     // 필살기 연출 캔버스는 씬에 있으므로 생성된 뒤에 찾는다
@@ -270,7 +274,7 @@ public class RabbitSwordSkills : CharacterSkills
         bool attackDone = false;
         SuperSwing(); // 베는 순간 휘두르기
         Player.Attack.SuperAttackStart(() => attackDone = true);
-        SuperSwingFx(SlashBlue, 1f);
+        SuperSwingFx(SlashBlue, 1f, arcs: false);
         yield return new WaitUntil(() => attackDone);
         Player.SetDamageMultiplier(1f);
 
@@ -341,7 +345,7 @@ public class RabbitSwordSkills : CharacterSkills
     {
         PlayerProjectile.FadeOutBasics(Player); // 직전에 날린 기본기 검기가 차징 이펙트에 가려진 채 맞지 않게
 
-        // 강화(섬광 질주·하늘 가르기·영검 해방)가 필살기를 통째로 바꾸는 경우
+        // 강화를 골랐으면 필살기가 통째로 바뀐다
         if (OverridesSpecial)
         {
             yield return SpecialOverrideRoutine();
@@ -384,12 +388,7 @@ public class RabbitSwordSkills : CharacterSkills
         Player.EndAttack();
     }
 
-    void DealSpecialDamage()
-    {
-        float rate = _specialDamageMultiplier;
-        DealSpecialHit(rate);
-        OnSpecialDamageDealt(); // 연속 일섬: 추가 섬격
-    }
+    void DealSpecialDamage() => DealSpecialHit(_specialDamageMultiplier);
 
     /// <summary>화면의 모든 적·상자에 한 번 피해 (필살기 강화 "연속 일섬"이 여러 번 부른다)</summary>
     public void DealSpecialHit(float rate)
@@ -586,6 +585,8 @@ public class RabbitSwordSkills : CharacterSkills
         _dashFxOn = false;
         EndDashHaste();
         UnlockFlashFacing();
+        UnfreezeEnemies();
+        _dimOn = false;
         EndSpiritBlade(finish: false);
         ClearSpecialTemp();
         ClearPlantedSwords();
@@ -1243,13 +1244,13 @@ public class RabbitSwordSkills : CharacterSkills
     }
 
     // ── 필살기 강화: 연속 일섬 ───────────────────────────────
-    // 연속 일섬: 기본 일섬(유리 깨기) 뒤에 추가 섬격 (RabbitSwordSkills가 기본 피해를 준 뒤 OnSpecialDamageDealt를 부른다)
-    // 섬광 질주 · 하늘 가르기 · 영검 해방: 기본 필살기를 통째로 대신한다 (SpecialOverrideRoutine)
+    // 필살기 강화는 모두 기본 필살기(유리 깨기)를 통째로 대신한다
 
-    public bool OverridesSpecial => _specialStyle == SpecialStyle.FlashDash || _specialStyle == SpecialStyle.SkySplit || _specialStyle == SpecialStyle.SpiritBlade;
+    public bool OverridesSpecial => _specialStyle != SpecialStyle.Normal;
 
     public IEnumerator SpecialOverrideRoutine() => _specialStyle switch
     {
+        SpecialStyle.MultiSlash => MultiSlashRoutine(),
         SpecialStyle.FlashDash => FlashDashRoutine(),
         SpecialStyle.SkySplit => SkySplitRoutine(),
         _ => SpiritBladeStartRoutine(),
@@ -1257,24 +1258,192 @@ public class RabbitSwordSkills : CharacterSkills
 
     float SpecialMul => 1f + Player.SpecialDamageBonus;
 
-    /// <summary>기본 일섬 피해가 들어간 순간 (유리 깨기 연출 중)</summary>
-    public void OnSpecialDamageDealt()
-    {
-        if (_specialStyle == SpecialStyle.MultiSlash)
-            StartCoroutine(MultiSlashRoutine());
-    }
-
-    // 연속 일섬: 첫 일섬 뒤에 추가 섬격 (연출이 화면을 덮고 있어도 진행되게 Realtime)
+    // 누른 순간 적이 멈추고 짧게 자세를 잡는다 → 큰 참격이 화면 밖에서 밖까지 가르며 한 번 벤다
+    // → 정적 속에 칼자국만 남아 있다가 → 베인 자리가 연달아 터진다 (내내 무적)
     IEnumerator MultiSlashRoutine()
     {
+        const float GlintTime = 0.15f; // 자세 끝에 칼날이 번쩍이는 시간
+        Player.IsAttacking = true;
+        Player.BeginEmpoweredAttack();
+        Player.PushInvincible();
+        Player.SetControllable(false);
+        FreezeEnemies();
+
+        // 1) 자세: 주위가 어두워지고 힘이 모인다
+        bool toRight = Utils.GetMousePos().x >= transform.position.x;
+        Player.LockFacing(faceRight: toRight);
+        _flashFacing = true;
+        StartCoroutine(ScreenDimFx(0.6f));
+        SuperWindup();
+        SoundManager.Instance.PlaySFXPitch("SFX/Gen_ChargeStep", 0.8f, 0.9f);
+        ClearAttached(ref _chargeGlow);
+        _chargeGlow = SpawnAttached("ChargeGlow", 0.6f);
+        StartCoroutine(RingFx(transform, 3f, 0.3f, 0.08f, _multiStanceTime, SlashBlue));
+        yield return new WaitForSeconds(Mathf.Max(0f, _multiStanceTime - GlintTime));
+
+        // 베기 직전 칼날이 십자로 번쩍
+        Vector2 glint = (Vector2)transform.position + new Vector2(toRight ? 0.35f : -0.35f, 0.3f);
+        StartCoroutine(SlashLine(glint + Vector2.left * 0.7f, glint + Vector2.right * 0.7f, 0.05f, GlintTime, SlashBlue));
+        StartCoroutine(SlashLine(glint + Vector2.down * 0.45f, glint + Vector2.up * 0.45f, 0.05f, GlintTime, SlashBlue));
+        SoundManager.Instance.PlaySFXPitch("SFX/Gen_TipPing", 1.4f, 0.8f);
+        yield return new WaitForSeconds(GlintTime);
+        ClearAttached(ref _chargeGlow);
+
+        // 2) 바라보는 쪽 위로 화면을 가르는 큰 참격 (양 끝은 화면 밖)
+        SuperSwing();
+        SoundManager.Instance.PlaySFX("SFX/Player_StrongSword");
+        SoundManager.Instance.PlaySFX("SFX/Player_SwordOneSlash");
+        ScreenRect(out Vector2 center, out float halfW, out float halfH);
+        Vector2 half = new Vector2(toRight ? halfW : -halfW, halfH) * 1.6f;
+        yield return GiantSlashFx(center - half, center + half, _multiFollowDelay);
+
+        Vector2 slashDir = half.normalized;
+        foreach (var e in EnemiesOnScreen())
+        {
+            Vector2 pos = e.transform.position;
+            StartCoroutine(SlashLine(pos - slashDir * 2.4f, pos + slashDir * 2.4f, 0.22f, 0.35f, SlashBlue));
+            SparkBurst(pos, 20, 13f, SlashBlue);
+        }
+        DealSpecialHit(_multiFirstRate);
+        SoundManager.Instance.PlaySFX(ImpactSfx);
+        DOTween.Complete(IngameManager.CamShakeId);
+        IngameManager.Instance.ShakeCamera(0.3f, 0.35f);
+        yield return new WaitForSeconds(_multiFollowDelay);
+
+        // 3) 추가타, 촤자자작: 벨 때마다 각도를 바꿔 가며, 갈수록 높고 세게
         for (int i = 0; i < _multiSlashCount; i++)
         {
-            yield return new WaitForSecondsRealtime(_multiSlashInterval);
-            SoundManager.Instance.PlaySFXPitch("SFX/Player_SwordOneSlash", 1.1f + 0.08f * i); // 벨 때마다 조금씩 높게
-            DealSpecialHit(_multiSlashExtraRate);
-            IngameManager.Instance.ShakeCamera(0.06f, 0.1f);
+            bool last = i == _multiSlashCount - 1;
+            float angle = (i % 2 == 0 ? 1f : -1f) * (25f + 12f * i);
+            Vector2 dir = Quaternion.Euler(0f, 0f, angle) * Vector2.right;
+            foreach (var e in EnemiesOnScreen())
+            {
+                Vector2 pos = (Vector2)e.transform.position + Random.insideUnitCircle * (last ? 0f : 0.25f);
+                Vector2 cut = dir * (last ? 2.8f : 1.7f);
+                StartCoroutine(SlashLine(pos - cut, pos + cut, last ? 0.2f : 0.11f, last ? 0.4f : 0.25f, SlashBlue));
+                SparkBurst(pos, last ? 24 : 8, last ? 13f : 9f, SlashBlue);
+                if (last) StartCoroutine(RingFx(null, 0.3f, 2.2f, 0.14f, 0.3f, SlashBlue, pos));
+            }
+            DealSpecialHit(_multiSlashRate);
+            SoundManager.Instance.PlaySFXPitch("SFX/Player_Sword", 1.1f + 0.1f * i, 0.8f);
+            if (last) SoundManager.Instance.PlaySFX(ImpactSfx);
+            DOTween.Complete(IngameManager.CamShakeId);
+            IngameManager.Instance.ShakeCamera(last ? 0.3f : 0.06f, last ? 0.3f : 0.08f + 0.02f * i);
+            yield return new WaitForSeconds(last ? 0.2f : _multiSlashInterval);
+        }
+
+        _dimOn = false;
+        UnfreezeEnemies();
+        UnlockFlashFacing();
+        Player.StartInvincible(_afterEffectInvincibleTime);
+        Player.PopInvincible();
+        if (!Player.IsGameOver) Player.SetControllable(true);
+        Player.EndAttack();
+    }
+
+    readonly List<EnemyBase> _frozenEnemies = new(); // 내가 멈춘 적 (끝나거나 도중에 끊기면 반드시 풀어 준다)
+
+    void FreezeEnemies()
+    {
+        UnfreezeEnemies();
+        foreach (var e in FindObjectsByType<EnemyBase>(FindObjectsSortMode.None))
+        {
+            if (e.IsDead) continue;
+            e.Freeze();
+            _frozenEnemies.Add(e);
         }
     }
+
+    void UnfreezeEnemies()
+    {
+        foreach (var e in _frozenEnemies) if (e != null) e.Unfreeze();
+        _frozenEnemies.Clear();
+    }
+
+    // 화면을 가르는 큰 참격: 칼끝이 a에서 b로 빠르게 지나가고, 남은 궤적은 얇은 칼자국이 되어 scarTime 동안 남는다.
+    // 칼끝이 다 지나가면 끝난다 (칼자국 연출은 따로 이어진다)
+    IEnumerator GiantSlashFx(Vector2 a, Vector2 b, float scarTime)
+    {
+        const int Points = 32;
+        const float PassTime = 0.12f;
+        var root = Temp(new GameObject("GiantSlash"));
+        var glow = MakeLine(root.transform, 3f, new Color(SlashBlue.r, SlashBlue.g, SlashBlue.b, 0.6f), 20);
+        var core = MakeLine(root.transform, 1.5f, Color.white, 21);
+        foreach (var line in new[] { glow, core })
+        {
+            line.positionCount = Points;
+            // 양 끝만 뾰족하게 (다 지나가면 뾰족한 부분은 화면 밖이라, 화면 안에서는 끝까지 굵다)
+            line.widthCurve = new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(0.2f, 1f, 0f, 0f), new Keyframe(0.8f, 1f, 0f, 0f), new Keyframe(1f, 0f));
+        }
+
+        Vector2 bow = Vector2.Perpendicular(b - a).normalized * 1.2f; // 살짝 휜 궤적
+        float t = 0f;
+        while (t < PassTime && root != null)
+        {
+            t += Time.deltaTime;
+            float head = Mathf.Clamp01(t / PassTime);
+            for (int i = 0; i < Points; i++)
+            {
+                float s = head * i / (Points - 1);
+                Vector2 pos = Vector2.Lerp(a, b, s) + bow * Mathf.Sin(s * Mathf.PI);
+                glow.SetPosition(i, pos);
+                core.SetPosition(i, pos);
+            }
+            yield return null;
+        }
+        if (root == null) yield break;
+
+        for (int i = 2; i < 11; i++)
+            SparkBurst(Vector2.Lerp(a, b, i / 12f) + bow * Mathf.Sin(i / 12f * Mathf.PI), 7, 9f, SlashBlue);
+        StartCoroutine(GiantSlashScar(root, glow, core, scarTime));
+    }
+
+    // 굵은 궤적이 금세 얇은 칼자국으로 줄어들어 남아 있다가, scarTime이 다 되면 사라진다
+    IEnumerator GiantSlashScar(GameObject root, LineRenderer glow, LineRenderer core, float scarTime)
+    {
+        const float ShrinkTime = 0.35f, ScarRate = 0.05f;
+        float glowWidth = glow.widthMultiplier, coreWidth = core.widthMultiplier;
+        float t = 0f;
+        while (t < scarTime && root != null)
+        {
+            t += Time.deltaTime;
+            float left = 1f - Mathf.Clamp01(t / ShrinkTime);
+            float rate = Mathf.Max(ScarRate, left * left);
+            glow.widthMultiplier = glowWidth * rate;
+            core.widthMultiplier = coreWidth * rate;
+            yield return null;
+        }
+        if (root != null) Destroy(root);
+    }
+
+    bool _dimOn; // 켜져 있는 동안 배경이 어둡다
+
+    // 캐릭터·적·탄환은 그대로 두고 배경만 어둡게 (_dimOn을 끄면 걷힌다)
+    IEnumerator ScreenDimFx(float alpha)
+    {
+        const int DimOrder = -30; // 배경보다 위, 바닥 경고보다 아래
+        const float FadeSpeed = 6f;
+        _dimOn = true;
+        if (_dimSprite == null) _dimSprite = Sprite.Create(Texture2D.whiteTexture, new Rect(0f, 0f, 4f, 4f), Vector2.one * 0.5f, 4f);
+        var sr = Temp(new GameObject("ScreenDim")).AddComponent<SpriteRenderer>();
+        sr.sprite = _dimSprite;
+        if (EffectMaterial != null) sr.sharedMaterial = EffectMaterial;
+        if (Player.CharSprite != null) sr.sortingLayerID = Player.CharSprite.sortingLayerID;
+        sr.sortingOrder = DimOrder;
+
+        float k = 0f;
+        while (sr != null && (_dimOn || k > 0f))
+        {
+            k = Mathf.MoveTowards(k, _dimOn ? 1f : 0f, FadeSpeed * Time.deltaTime);
+            ScreenRect(out Vector2 center, out float halfW, out float halfH);
+            sr.transform.position = center;
+            sr.transform.localScale = new Vector3(halfW * 2.4f, halfH * 2.4f, 1f); // 화면이 흔들려도 가장자리가 비지 않게
+            sr.color = new Color(0.02f, 0.03f, 0.1f, alpha * k);
+            yield return null;
+        }
+        if (sr != null) Destroy(sr.gameObject);
+    }
+    static Sprite _dimSprite;
 
     // ── 필살기 공용 연출 ─────────────────────────────────────
     readonly List<GameObject> _specialTemp = new(); // 연출용 임시 오브젝트 (노드 이동으로 끊기면 지운다)
@@ -1446,15 +1615,97 @@ public class RabbitSwordSkills : CharacterSkills
         if (root != null) Destroy(root);
     }
 
-    // 특수기를 휘두른 순간: 발밑 먼지 + 호 잔광 + 짧은 흔들림 (SuperAttackStart 바로 뒤에 부른다)
-    void SuperSwingFx(Color color, float power)
+    // ── 튀는 입자 (프리팹 없이 코드로 만든다) ──
+
+    // center에서 사방으로 튀는 빛줄기
+    void SparkBurst(Vector2 center, int count, float speed, Color color)
+    {
+        var ps = MakeBurst("SparkBurst", stretch: true, gravity: 0f, order: 21);
+        for (int i = 0; i < count; i++)
+            ps.Emit(new ParticleSystem.EmitParams
+            {
+                position = center,
+                velocity = Random.insideUnitCircle.normalized * (speed * Random.Range(0.4f, 1.2f)),
+                startLifetime = Random.Range(0.25f, 0.55f),
+                startSize = Random.Range(0.05f, 0.11f),
+                startColor = Color.Lerp(color, Color.white, Random.value),
+            }, 1);
+    }
+
+    // center에서 위로 솟구쳤다가 떨어지는 파편
+    void ChipBurst(Vector2 center, int count, float speed)
+    {
+        var ps = MakeBurst("ChipBurst", stretch: false, gravity: 2.2f, order: 19);
+        for (int i = 0; i < count; i++)
+            ps.Emit(new ParticleSystem.EmitParams
+            {
+                position = center + Random.insideUnitCircle * 0.3f,
+                velocity = new Vector2(Random.Range(-1f, 1f), Random.Range(0.3f, 1.3f)) * speed,
+                startLifetime = Random.Range(0.5f, 0.9f),
+                startSize = Random.Range(0.1f, 0.28f),
+                rotation = Random.Range(0f, 360f),
+                angularVelocity = Random.Range(-540f, 540f),
+                startColor = Color.Lerp(new Color(0.2f, 0.24f, 0.38f), SlashBlue, Random.value * 0.7f),
+            }, 1);
+    }
+
+    // 입자를 직접 뿌릴(Emit) 빈 파티클. 입자가 모두 사라지면 스스로 지워진다
+    ParticleSystem MakeBurst(string name, bool stretch, float gravity, int order)
+    {
+        var go = Temp(new GameObject(name));
+        go.SetActive(false); // 설정을 마친 뒤에 켠다 (재생 중에는 duration을 바꿀 수 없다)
+        var ps = go.AddComponent<ParticleSystem>();
+
+        var main = ps.main;
+        main.playOnAwake = false;
+        main.loop = false;
+        main.duration = 0.1f;
+        main.simulationSpace = ParticleSystemSimulationSpace.World;
+        main.gravityModifier = gravity;
+        main.stopAction = ParticleSystemStopAction.Destroy;
+        var emission = ps.emission;
+        emission.enabled = false;
+
+        // 갈수록 작아지며 사라진다
+        var size = ps.sizeOverLifetime;
+        size.enabled = true;
+        size.size = new ParticleSystem.MinMaxCurve(1f, AnimationCurve.EaseInOut(0f, 1f, 1f, 0f));
+        if (stretch) // 빛줄기: 빠르게 튀어 나갔다가 금방 느려진다
+        {
+            var limit = ps.limitVelocityOverLifetime;
+            limit.enabled = true;
+            limit.limit = 1.5f;
+            limit.dampen = 0.12f;
+        }
+
+        var render = go.GetComponent<ParticleSystemRenderer>();
+        if (EffectMaterial != null) render.sharedMaterial = EffectMaterial;
+        if (Player.CharSprite != null) render.sortingLayerID = Player.CharSprite.sortingLayerID;
+        render.sortingOrder = order;
+        if (stretch)
+        {
+            render.renderMode = ParticleSystemRenderMode.Stretch;
+            render.lengthScale = 1.5f;
+            render.velocityScale = 0.08f;
+        }
+
+        go.SetActive(true);
+        ps.Play();
+        return ps;
+    }
+
+    // 특수기를 휘두른 순간: 발밑 먼지 + 짧은 흔들림 + (강화만) 호 잔광 (SuperAttackStart 바로 뒤에 부른다)
+    void SuperSwingFx(Color color, float power, bool arcs = true)
     {
         Vector2 origin = Player.Attack.transform.position;
         Vector2 dir = Player.Attack.transform.right;
         float reach = Player.Attack.LastReach;
         VFXManager.Instance.Play("DashDustVFX", transform.position);
-        StartCoroutine(ArcFx(origin, dir, reach * 0.9f, 110f, 0.22f * power, 0.3f, color));
-        StartCoroutine(ArcFx(origin, dir, reach * 0.75f, 80f, 0.1f * power, 0.22f, Color.white));
+        if (arcs)
+        {
+            StartCoroutine(ArcFx(origin, dir, reach * 0.9f, 110f, 0.22f * power, 0.3f, color));
+            StartCoroutine(ArcFx(origin, dir, reach * 0.75f, 80f, 0.1f * power, 0.22f, Color.white));
+        }
         StartCoroutine(SwingShake(0.06f * power));
     }
 
@@ -1507,13 +1758,19 @@ public class RabbitSwordSkills : CharacterSkills
         return list;
     }
 
+    // 지금 화면의 가운데와 가로·세로 절반 길이 (월드 단위)
+    void ScreenRect(out Vector2 center, out float halfW, out float halfH)
+    {
+        var cam = Camera.main;
+        center = cam != null ? (Vector2)cam.transform.position : (Vector2)transform.position;
+        halfH = cam != null ? cam.orthographicSize : 5f;
+        halfW = cam != null ? halfH * cam.aspect : 9f;
+    }
+
     // 화면을 가로지르는 큰 X자 베기 + 화면 안의 모든 적에게 피해
     void ScreenXSlash(float rate)
     {
-        var cam = Camera.main;
-        Vector2 c = cam != null ? (Vector2)cam.transform.position : (Vector2)transform.position;
-        float h = cam != null ? cam.orthographicSize : 5f;
-        float w = cam != null ? h * cam.aspect : 9f;
+        ScreenRect(out Vector2 c, out float w, out float h);
         Color color = new Color(0.75f, 0.9f, 1f);
         StartCoroutine(SlashLine(c + new Vector2(-w, h), c + new Vector2(w, -h), 0.35f, 0.45f, color));
         StartCoroutine(SlashLine(c + new Vector2(-w, -h), c + new Vector2(w, h), 0.35f, 0.45f, color));
@@ -1719,6 +1976,10 @@ public class RabbitSwordSkills : CharacterSkills
         VFXManager.Instance.Play("ExplosionVFX", target);
         var wave = VFXManager.Instance.Play("SpringShockwave", target);
         if (wave != null) wave.transform.localScale = Vector3.one * (radius / 1.5f);
+        SparkBurst(target, 50, 17f, SlashBlue);
+        ChipBurst(target, 26, 7f);
+        StartCoroutine(RingFx(null, 0.4f, radius * 1.5f, 0.35f, 0.35f, Color.white, target));
+        StartCoroutine(ChainBlastFx(target, radius * 0.7f));
         SoundManager.Instance.PlaySFXPitch(ImpactSfx, 0.8f);
         SoundManager.Instance.PlaySFX("SFX/Gen_SwordPlant");
         DOTween.Complete(IngameManager.CamShakeId);
@@ -1731,6 +1992,35 @@ public class RabbitSwordSkills : CharacterSkills
         Player.PopInvincible();
         if (!Player.IsGameOver) Player.SetControllable(true);
         Player.EndAttack();
+    }
+
+    // 떨어진 자리를 빙 돌아가며 작은 폭발이 잇따라 터진다 (보여주기만, 피해 없음)
+    IEnumerator ChainBlastFx(Vector2 center, float radius)
+    {
+        const int Count = 6;
+        float baseAngle = Random.Range(0f, 360f);
+        for (int i = 0; i < Count; i++)
+        {
+            yield return new WaitForSeconds(0.03f);
+            Vector2 dir = Quaternion.Euler(0f, 0f, baseAngle + 360f / Count * i) * Vector2.right;
+            Vector2 pos = center + dir * radius;
+            VFXManager.Instance.Play("ExplosionSmallVFX", pos);
+            ChipBurst(pos, 4, 4.5f);
+        }
+    }
+
+    // 균열을 따라 안쪽부터 바깥쪽으로 터져 나간다 (보여주기만, 피해는 CracksRoutine이 준다)
+    IEnumerator CrackBlastFx(Vector2 center, Vector2 end)
+    {
+        const int Count = 3;
+        for (int i = 1; i <= Count; i++)
+        {
+            Vector2 pos = Vector2.Lerp(center, end, i / (float)Count);
+            VFXManager.Instance.Play("ExplosionSmallVFX", pos);
+            SparkBurst(pos, 9, 9f, SlashBlue);
+            ChipBurst(pos, 4, 5f);
+            yield return new WaitForSeconds(0.04f);
+        }
     }
 
     IEnumerator CracksRoutine(Vector2 center)
@@ -1785,6 +2075,7 @@ public class RabbitSwordSkills : CharacterSkills
                 HitEnemySpecial(enemy, center, _skyCrackRate);
             }
             StartCoroutine(SlashLine(center, end, 0.35f, 0.3f, new Color(0.75f, 0.9f, 1f)));
+            StartCoroutine(CrackBlastFx(center, end));
         }
         SoundManager.Instance.PlaySFX("SFX/AreaDamage", 0.8f);
         IngameManager.Instance.ShakeCamera(0.15f, 0.15f);

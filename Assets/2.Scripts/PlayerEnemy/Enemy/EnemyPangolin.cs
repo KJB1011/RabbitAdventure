@@ -112,6 +112,7 @@ public class EnemyPangolin : EnemyController
 
     readonly List<SpriteRenderer> _pillars = new();
     readonly List<GameObject> _spawned = new();   // 기둥·경고·돌 (죽으면 정리)
+    protected override List<GameObject> SpawnedObjects => _spawned;
     readonly List<Transform> _stars = new();
     Collider2D[] _hitColliders;
     Sprite _standSprite;

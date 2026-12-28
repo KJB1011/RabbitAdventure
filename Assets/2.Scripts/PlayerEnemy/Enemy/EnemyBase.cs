@@ -1,6 +1,7 @@
 ﻿using UnityEngine;
 using System;
 using System.Collections;
+using DG.Tweening;
 
 /// <summary>
 /// Enemy들의 기초Base를 담당하는 스크립트
@@ -73,6 +74,109 @@ public abstract class EnemyBase : MonoBehaviour
     }
     Animator _anim;
     bool _animSearched;
+
+    // ── 이 적의 시간만 멈추기 (검사 필살기 "연속 일섬") ─────────────────
+    // 멀티플레이를 고려해 게임 전체 시간(Time.timeScale)은 건드리지 않는다. 대신 이 적의
+    //   ① 패턴 코루틴 (RunPausable로 감싸서 실행) ② 움직임 트윈 ③ 애니메이션 을 멈췄다가 그대로 이어 간다.
+    // 이미 쏜 탄환은 계속 날아가고, 멈춘 동안에도 피해는 받는다.
+
+    int _freezeCount;       // 여러 명이 동시에 멈출 수 있으므로 횟수로 센다
+    float _frozenSince;     // 이번에 멈추기 시작한 때
+    float _frozenTotal;     // 지금까지 멈춰 있던 시간의 합
+    int _stopAllCount;      // StopAllCoroutines를 부른 횟수
+    readonly System.Collections.Generic.List<Tween> _pausedTweens = new();
+
+    public bool IsFrozen => _freezeCount > 0 && !IsDead;
+    float FrozenSeconds => _frozenTotal + (_freezeCount > 0 ? Time.time - _frozenSince : 0f);
+
+    /// <summary>이 적이 만든 경고·낙하물 등. 멈출 때 이것들의 움직임도 같이 멈춘다 (안 그러면 경고만 먼저 끝난다)</summary>
+    protected virtual System.Collections.Generic.List<GameObject> SpawnedObjects => null;
+
+    /// <summary>이 적을 멈춘다. 반드시 Unfreeze와 짝으로</summary>
+    public void Freeze()
+    {
+        _freezeCount++;
+        if (_freezeCount > 1) return;
+
+        _frozenSince = Time.time;
+        IngameManager.Instance.FreezeAnimator(Anim);
+
+        var playing = DOTween.PlayingTweens();
+        if (playing == null) return;
+        foreach (var tween in playing)
+        {
+            if (!OwnsTween(tween.target)) continue;
+            tween.Pause();
+            _pausedTweens.Add(tween);
+        }
+    }
+
+    public void Unfreeze()
+    {
+        if (_freezeCount == 0) return;
+        _freezeCount--;
+        if (_freezeCount > 0) return;
+
+        _frozenTotal += Time.time - _frozenSince;
+        if (IngameManager.Instance != null) IngameManager.Instance.UnfreezeAnimator(Anim);
+        foreach (var tween in _pausedTweens)
+            if (tween.IsActive()) tween.Play(); // 멈춘 사이 정리된 트윈은 건너뛴다
+        _pausedTweens.Clear();
+    }
+
+    // 내 몸이나 내가 만든 물체를 움직이는 트윈인지
+    bool OwnsTween(object target)
+    {
+        GameObject go = target as GameObject;
+        if (target is Component component && component != null) go = component.gameObject;
+        if (go == null) return false;
+        if (go.transform.IsChildOf(transform)) return true;
+        var spawned = SpawnedObjects;
+        return spawned != null && spawned.Contains(go.transform.root.gameObject);
+    }
+
+    // 적의 코루틴은 모두 멈출 수 있게 감싸서 실행한다 (패턴 코드는 평소처럼 StartCoroutine을 쓰면 된다)
+    public new Coroutine StartCoroutine(IEnumerator routine) => base.StartCoroutine(RunPausable(routine));
+
+    public new void StopAllCoroutines()
+    {
+        _stopAllCount++;
+        base.StopAllCoroutines();
+    }
+
+    /// <summary>routine을 대신 한 걸음씩 실행하면서, 이 적이 멈춰 있는 동안에는 다음 걸음으로 넘어가지 않는다</summary>
+    public IEnumerator RunPausable(IEnumerator routine)
+    {
+        // yield return으로 부른 안쪽 코루틴은 위에 쌓아 두고, 끝나면 바깥쪽으로 돌아온다
+        var stack = new System.Collections.Generic.Stack<IEnumerator>();
+        stack.Push(routine);
+        int stopAllCount = _stopAllCount;
+
+        while (stack.Count > 0)
+        {
+            if (!stack.Peek().MoveNext())
+            {
+                stack.Pop();
+                // 안쪽에서 전부 멈추기로 했거나 적이 사라졌으면 바깥쪽도 이어 가지 않는다
+                if (this == null || !gameObject.activeInHierarchy || stopAllCount != _stopAllCount) yield break;
+                continue;
+            }
+
+            object step = stack.Peek().Current;
+            if (step is IEnumerator inner) { stack.Push(inner); continue; }
+
+            float frozenBefore = FrozenSeconds;
+            yield return step;
+
+            // WaitForSeconds는 멈춘 동안에도 시간이 흐르므로, 멈춰 있던 만큼 더 기다린다
+            float owed = step is WaitForSeconds ? FrozenSeconds - frozenBefore : 0f;
+            while (IsFrozen || owed > 0f)
+            {
+                yield return null;
+                if (!IsFrozen) owed -= Time.deltaTime;
+            }
+        }
+    }
 
     /// <summary>이 적 전용 HP바 지정 (적이 여러 마리 나올 때 각자 다른 바를 쓰게)</summary>
     public void BindHPBar(UIHPBar bar) => _hpBar = bar;

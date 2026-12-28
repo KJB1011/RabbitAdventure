@@ -109,6 +109,7 @@ public class EnemyMoleMiner : EnemyController
     static readonly Color Danger = new Color(1f, 0.45f, 0.25f);
 
     readonly List<GameObject> _spawned = new();          // 경고·빈 광차·돌 등 (그로기·페이즈 전환·사망 때 정리)
+    protected override List<GameObject> SpawnedObjects => _spawned;
     readonly List<MinerDynamite> _dynamites = new();
     readonly List<MinerSupportBeam> _beams = new();
     readonly List<SpriteRenderer> _rails = new();
@@ -219,6 +220,7 @@ public class EnemyMoleMiner : EnemyController
 
     void Update()
     {
+        if (IsFrozen) return;
         UpdateStars();
         if (!_phase2) return;
 

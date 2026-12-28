@@ -912,7 +912,8 @@ public class IngameManager : MonoBehaviour
         _hitStopFxCount--;
     }
 
-    void FreezeAnimator(Animator anim)
+    /// <summary>애니메이션을 멈춘다. 반드시 UnfreezeAnimator와 짝으로 (겹쳐서 불러도 된다)</summary>
+    public void FreezeAnimator(Animator anim)
     {
         if (anim == null) return;
         if (_frozenAnimators.TryGetValue(anim, out var entry))
@@ -924,7 +925,7 @@ public class IngameManager : MonoBehaviour
         }
     }
 
-    void UnfreezeAnimator(Animator anim)
+    public void UnfreezeAnimator(Animator anim)
     {
         if (anim == null || !_frozenAnimators.TryGetValue(anim, out var entry)) return;
         if (entry.count > 1)

@@ -55,6 +55,7 @@ public class EnemyCrystalScorpion : EnemyController
     static readonly Color CrystalColor = new Color(0.45f, 0.9f, 1f);
 
     readonly List<GameObject> _spawned = new();         // 씨앗·가시밭·가시 (죽거나 사라질 때 정리)
+    protected override List<GameObject> SpawnedObjects => _spawned;
     readonly List<CrystalField> _fields = new();
     int _patternIndex;
 

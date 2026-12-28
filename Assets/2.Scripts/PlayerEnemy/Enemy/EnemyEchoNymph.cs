@@ -101,6 +101,7 @@ public class EnemyEchoNymph : EnemyController
     static readonly Color Deep = new Color(0.3f, 0.6f, 1f);
 
     readonly List<GameObject> _spawned = new();   // 경고·레이저·엄폐물 (죽으면 정리)
+    protected override List<GameObject> SpawnedObjects => _spawned;
     readonly List<int> _bag = new();
     SpriteRenderer _water;
     Tween _waterBreath;

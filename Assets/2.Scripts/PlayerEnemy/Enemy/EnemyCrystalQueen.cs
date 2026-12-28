@@ -80,6 +80,7 @@ public class EnemyCrystalQueen : EnemyController
 
     readonly List<ResonanceCrystal> _crystals = new();
     readonly List<GameObject> _spawned = new();   // 수정·경고·레이저 (죽거나 딜 타임에 정리)
+    protected override List<GameObject> SpawnedObjects => _spawned;
     SpriteRenderer _shield;
     Tween _shieldBreath;
     Tween _punch;

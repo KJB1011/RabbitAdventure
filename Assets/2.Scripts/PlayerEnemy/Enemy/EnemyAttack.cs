@@ -46,6 +46,10 @@ public class EnemyAttack : MonoBehaviour
         _owner = GetComponent<EnemyController>();
     }
 
+    // 적이 멈추면 쏘려던 공격도 같이 멈추게 (EnemyBase.Freeze)
+    new Coroutine StartCoroutine(IEnumerator routine)
+        => base.StartCoroutine(_owner != null ? _owner.RunPausable(routine) : routine);
+
     // 모든 공격의 시작에서 호출 → 패턴 스크립트마다 따로 넣지 않아도 공격할 때 플레이어를 본다
     private void FacePlayer()
     {
