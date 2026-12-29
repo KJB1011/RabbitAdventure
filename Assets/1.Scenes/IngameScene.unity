@@ -14900,6 +14900,8 @@ MonoBehaviour:
   _slidePanel: {fileID: 108854875}
   _leaveButton: {fileID: 530055673}
   _gemBoxButtonOffset: {x: -330, y: 0}
+  _npcPrefab: {fileID: 7100000000000000006, guid: 6fd17660eb32fc4f2b9163213cffd6af, type: 3}
+  _npcPosition: {x: 1, y: 1.2}
 --- !u!1 &597198620
 GameObject:
   m_ObjectHideFlags: 0
@@ -21983,7 +21985,7 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: "\uC0C1\uC810 \uB098\uAC00\uAE30"
+  m_text: "\uC0C1\uC810 \uB2EB\uAE30"
   m_isRightToLeft: 0
   m_fontAsset: {fileID: 11400000, guid: 3fe7fc02b6eb9b142ac3311376397190, type: 2}
   m_sharedMaterial: {fileID: -8868108630520126326, guid: 3fe7fc02b6eb9b142ac3311376397190, type: 2}
@@ -26359,6 +26361,8 @@ MonoBehaviour:
   _slidePanel: {fileID: 108854875}
   _leaveButton: {fileID: 530055673}
   _gemBoxButtonOffset: {x: -330, y: 0}
+  _npcPrefab: {fileID: 7100000000000000006, guid: 6fd17660eb32fc4f2b9163213cffd6af, type: 3}
+  _npcPosition: {x: 1, y: 1.2}
 --- !u!1 &1928553474
 GameObject:
   m_ObjectHideFlags: 0
@@ -32706,6 +32710,8 @@ MonoBehaviour:
   _slidePanel: {fileID: 108854875}
   _leaveButton: {fileID: 530055673}
   _gemBoxButtonOffset: {x: -330, y: 0}
+  _npcPrefab: {fileID: 7100000000000000006, guid: 6fd17660eb32fc4f2b9163213cffd6af, type: 3}
+  _npcPosition: {x: 1, y: 1.2}
 --- !u!1 &3300000201
 GameObject:
   m_ObjectHideFlags: 0

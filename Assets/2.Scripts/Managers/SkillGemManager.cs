@@ -6,11 +6,11 @@ using static Defines;
 
 /// <summary>
 /// 스킬 보석을 관리한다 (숙련도 시스템을 대신한다). 보석은 플레이어마다 따로 가진다.
-/// - 스킬(기본기·회피기·특수기·필살기)마다 보석을 최대 3개 박을 수 있다. 한 스킬에는 한 종류만 쌓인다.
+/// - 스킬(기본기·회피기·특수기·필살기)마다 보석 칸이 3개 있다. 칸마다 아무 보석이나 섞어 박을 수 있다.
 /// - 박은 보석 수만큼 그 스킬의 스탯이 오른다 (합연산).
 ///     루비 = 피해 / 사파이어 = 쿨타임·마나 감소 (기본기는 공격 속도) / 에메랄드 = 범위 (총잡이 기본기는 탄 크기) / 다이아 = 치명타 확률·피해
-/// - 같은 보석이 3개가 되면 그 보석에 정해진 강화가 붙는다 (강화 데이터 SkillUpgradeSO.gem).
-/// - 다른 보석을 박으면 확인 뒤 기존 보석(과 강화)이 사라지고 새 보석으로 바뀐다.
+/// - 세 칸이 모두 같은 보석이면 그 보석에 정해진 강화가 붙는다 (강화 데이터 SkillUpgradeSO.gem).
+/// - 박은 보석은 다시 쓸 수 없다. 칸을 골라 빼면 부서져 사라지고, 상점에서는 대신 골드를 받고 판다.
 /// - 전투·스테이지가 끝나거나 상자에서 나온 보석을 주우면 플레이어마다 무작위 보석 하나가 보관함(칸 수 제한)에 들어온다. 상점에서 골라 살 수도 있다.
 ///   보관함의 보석은 상점의 보석함 버튼으로 박는다. 보관함이 가득이면 보관함 보석과 바꾸거나 넘긴다.
 /// </summary>
@@ -28,12 +28,24 @@ public class SkillGemManager : MonoBehaviour
         public SkillUpgradeSO[] upgrades;
     }
 
-    // 스킬 하나에 박힌 보석
+    // 스킬 하나의 보석 칸들
     class Socket
     {
-        public GemType gem;
-        public int count;
-        public SkillUpgradeSO upgrade; // 3개가 되어 붙은 강화 (없으면 null)
+        public readonly GemType[] slots; // 칸마다 박힌 보석 (빈 칸은 None)
+        public SkillUpgradeSO upgrade;   // 모든 칸이 같은 보석이라 붙은 강화 (없으면 null)
+
+        public Socket(int size) => slots = new GemType[size];
+
+        /// <summary>이 보석이 박힌 칸 수 (None을 넣으면 빈 칸 수)</summary>
+        public int Count(GemType gem)
+        {
+            int n = 0;
+            foreach (var g in slots) if (g == gem) n++;
+            return n;
+        }
+
+        /// <summary>모든 칸이 같은 보석이면 그 보석, 아니면 None</summary>
+        public GemType FullSet => slots.Length > 0 && Count(slots[0]) == slots.Length ? slots[0] : GemType.None;
     }
 
     [Tooltip("캐릭터·스킬별 강화 목록")]
@@ -43,6 +55,8 @@ public class SkillGemManager : MonoBehaviour
     [SerializeField] int _maxGems = 3;
     [Tooltip("보관함 칸 수 (바로 박지 않은 보석을 들고 있을 수 있는 수)")]
     [SerializeField] int _storageSize = 3;
+    [Tooltip("상점에서 보석을 팔 때 받는 골드")]
+    [SerializeField] int _sellPrice = 10;
     [Tooltip("순서: 루비, 사파이어, 에메랄드, 다이아")]
     [SerializeField] Sprite[] _gemIcons = new Sprite[4];
 
@@ -69,6 +83,8 @@ public class SkillGemManager : MonoBehaviour
 
     public int MaxGems => _maxGems;
     public int StorageSize => _storageSize;
+    /// <summary>지금 보석을 없애면 받는 골드 (상점이 아니면 0 = 그냥 부서진다)</summary>
+    public int SellPrice => ShopNode.IsActive ? _sellPrice : 0;
 
     void Awake()
     {
@@ -97,7 +113,7 @@ public class SkillGemManager : MonoBehaviour
         return sockets;
     }
 
-    static Socket[] NewSockets() => new[] { new Socket(), new Socket(), new Socket(), new Socket() };
+    Socket[] NewSockets() => new[] { new Socket(_maxGems), new Socket(_maxGems), new Socket(_maxGems), new Socket(_maxGems) };
 
     /// <summary>
     /// 이 화면의 플레이어가 바뀌었을 때 (게임 시작, 연습방에서 캐릭터 교체).
@@ -126,7 +142,7 @@ public class SkillGemManager : MonoBehaviour
             {
                 var s = sockets[i];
                 s.upgrade = null;
-                if (s.count >= _maxGems) ApplyUpgrade(player, (SKILL)i, s);
+                if (s.FullSet != GemType.None) ApplyUpgrade(player, (SKILL)i, s);
             }
         }
         OnGemsChanged?.Invoke(player);
@@ -195,10 +211,28 @@ public class SkillGemManager : MonoBehaviour
         return gem;
     }
 
+    /// <summary>보관함의 index번째 보석을 버린다 (상점이면 판다). 없앴으면 true</summary>
+    public bool DiscardStored(PlayerController player, int index)
+    {
+        if (TakeStored(player, index) == GemType.None) return false;
+        PaySellPrice();
+        return true;
+    }
+
+    // 상점에서 없앤 보석은 판 것으로 친다
+    void PaySellPrice()
+    {
+        if (SellPrice > 0 && IngameManager.Instance != null) IngameManager.Instance.AddGold(SellPrice);
+    }
+
     // ── 조회 ─────────────────────────────────────────────────
 
-    public GemType GetGem(PlayerController player, SKILL skill) => Sockets(player)[(int)skill].gem;
-    public int GetCount(PlayerController player, SKILL skill) => Sockets(player)[(int)skill].count;
+    /// <summary>이 스킬의 slot번째 칸에 박힌 보석 (빈 칸이면 None)</summary>
+    public GemType GetGem(PlayerController player, SKILL skill, int slot) => Sockets(player)[(int)skill].slots[slot];
+    /// <summary>이 스킬에 박힌 보석 수 (종류 상관없이)</summary>
+    public int GetCount(PlayerController player, SKILL skill) => _maxGems - Sockets(player)[(int)skill].Count(GemType.None);
+    /// <summary>이 스킬에 박힌 이 보석의 수</summary>
+    public int GetCount(PlayerController player, SKILL skill, GemType gem) => Sockets(player)[(int)skill].Count(gem);
 
     /// <summary>이 스킬에 붙은 강화 (없으면 null)</summary>
     public SkillUpgradeSO GetChosen(PlayerController player, SKILL skill) => Sockets(player)[(int)skill].upgrade;
@@ -213,54 +247,50 @@ public class SkillGemManager : MonoBehaviour
         return null;
     }
 
-    /// <summary>이 보석을 더 박을 수 있는지 (같은 보석으로 가득 찼으면 false, 다른 보석이면 교체라서 true)</summary>
-    public bool CanSocket(PlayerController player, SKILL skill, GemType gem)
-    {
-        var s = Sockets(player)[(int)skill];
-        return gem != GemType.None && !(s.gem == gem && s.count >= _maxGems);
-    }
+    /// <summary>이 스킬에 보석을 더 박을 빈 칸이 있는지</summary>
+    public bool CanSocket(PlayerController player, SKILL skill) => GetCount(player, skill) < _maxGems;
 
-    /// <summary>이 보석을 박으면 기존 보석이 사라지는지</summary>
-    public bool WillReplace(PlayerController player, SKILL skill, GemType gem)
-    {
-        var s = Sockets(player)[(int)skill];
-        return s.count > 0 && s.gem != gem;
-    }
+    // ── 박기 · 빼기 ──────────────────────────────────────────
 
-    // ── 박기 ─────────────────────────────────────────────────
-
-    /// <summary>보석을 하나 박는다. 다른 보석이 있었으면 그 보석과 강화를 없애고 바꾼다. 박았으면 true</summary>
+    /// <summary>보석을 앞쪽 빈 칸에 박는다. 세 칸이 같은 보석이 되면 강화가 붙는다. 박았으면 true</summary>
     public bool AddGem(PlayerController player, SKILL skill, GemType gem)
     {
-        if (player == null || !CanSocket(player, skill, gem)) return false;
+        if (player == null || gem == GemType.None || !CanSocket(player, skill)) return false;
         var s = Sockets(player)[(int)skill];
+        s.slots[Array.IndexOf(s.slots, GemType.None)] = gem;
 
-        if (s.gem != gem)
-        {
-            RemoveUpgrade(player, s);
-            s.gem = gem;
-            s.count = 0;
-        }
-        s.count++;
-
-        if (s.count >= _maxGems && s.upgrade == null)
+        if (s.FullSet != GemType.None)
         {
             ApplyUpgrade(player, skill, s);
             if (s.upgrade != null && FloatingTextManager.Instance != null)
                 FloatingTextManager.Instance.ShowItemEffect($"{SkillName(skill)} 강화: {s.upgrade.upgradeName}!", GemColor(gem), player.transform.position);
         }
 
-        Debug.Log($"[SkillGem] {player.name} {SkillName(skill)} ← {GemName(gem)} ({s.count}/{_maxGems})");
+        Debug.Log($"[SkillGem] {player.name} {SkillName(skill)} ← {GemName(gem)} ({GetCount(player, skill)}/{_maxGems})");
+        OnGemsChanged?.Invoke(player);
+        return true;
+    }
+
+    /// <summary>slot번째 칸의 보석을 뺀다. 뺀 보석은 사라진다 (상점이면 판다). 강화가 붙어 있었으면 함께 풀린다. 뺐으면 true</summary>
+    public bool RemoveGem(PlayerController player, SKILL skill, int slot)
+    {
+        if (player == null) return false;
+        var s = Sockets(player)[(int)skill];
+        if (slot < 0 || slot >= s.slots.Length || s.slots[slot] == GemType.None) return false;
+
+        s.slots[slot] = GemType.None;
+        RemoveUpgrade(player, s);
+        PaySellPrice();
         OnGemsChanged?.Invoke(player);
         return true;
     }
 
     void ApplyUpgrade(PlayerController player, SKILL skill, Socket s)
     {
-        var up = GetUpgradeFor(player, skill, s.gem);
+        var up = GetUpgradeFor(player, skill, s.FullSet);
         if (up == null)
         {
-            Debug.LogWarning($"[SkillGem] {SkillName(skill)}에 {GemName(s.gem)} 강화가 연결되지 않았습니다.");
+            Debug.LogWarning($"[SkillGem] {SkillName(skill)}에 {GemName(s.FullSet)} 강화가 연결되지 않았습니다.");
             return;
         }
         s.upgrade = up;
@@ -278,8 +308,7 @@ public class SkillGemManager : MonoBehaviour
     float Count(PlayerController player, SKILL skill, GemType gem)
     {
         if (player == null || !_byPlayer.TryGetValue(player, out var sockets)) return 0; // 매 타격마다 불리므로 새로 만들지 않는다
-        var s = sockets[(int)skill];
-        return s.gem == gem ? s.count : 0;
+        return sockets[(int)skill].Count(gem);
     }
 
     /// <summary>피해 보너스 (비율)</summary>
@@ -307,6 +336,20 @@ public class SkillGemManager : MonoBehaviour
             case GemType.Diamond: return $"치명타 확률 +{_diamondCritRate * count:0.#}%, 치명타 피해 +{Pct(_diamondCritDamage * count)}%";
             default: return "";
         }
+    }
+
+    /// <summary>이 스킬에 박힌 보석들의 설명 (보석 종류마다 한 줄, 예: "루비 2개  피해 +16%"). 없으면 빈 글자</summary>
+    public string SocketText(PlayerController player, SKILL skill)
+    {
+        string text = "";
+        for (var gem = GemType.Ruby; gem <= GemType.Diamond; gem++)
+        {
+            int count = GetCount(player, skill, gem);
+            if (count == 0) continue;
+            if (text != "") text += "\n";
+            text += $"<color=#{ColorUtility.ToHtmlStringRGB(GemColor(gem))}>{GemName(gem)} {count}개</color>  {StatText(player, skill, gem, count)}";
+        }
+        return text;
     }
 
     static string Pct(float v) => Mathf.RoundToInt(v * 100f).ToString();

@@ -32,6 +32,7 @@ public class UIPlayerStatusPanel : MonoBehaviour
     [SerializeField] Key _toggleKey = Key.Tab;   // 보석함 열기 / 닫기
     [SerializeField] CanvasGroup _gemBoxHint;    // 패널 오른쪽 위 "보석함 [Tab]" 안내
 
+    Image[][] _gemFills; // 스킬마다 보석 칸 수만큼의 게이지 (CreateGemFills)
     static readonly Color GemDoneColor = new Color(1f, 0.82f, 0.3f);   // 같은 보석 3개로 강화가 붙음 (금색)
 
     readonly List<UITooltipTrigger> _artifactSlots = new();
@@ -107,10 +108,7 @@ public class UIPlayerStatusPanel : MonoBehaviour
                     : _defaultDescs[i];
 
                 if (gems != null && gems.GetCount(_player, skill) > 0)
-                {
-                    var gem = gems.GetGem(_player, skill);
-                    desc += $"\n\n<color=#{ColorUtility.ToHtmlStringRGB(SkillGemManager.GemColor(gem))}>{SkillGemManager.GemName(gem)} {gems.GetCount(_player, skill)}/{gems.MaxGems}</color>: {gems.StatText(_player, skill, gem, gems.GetCount(_player, skill))}";
-                }
+                    desc += "\n\n" + gems.SocketText(_player, skill);
                 var chosen = gems != null ? gems.GetChosen(_player, skill) : null;
                 if (chosen != null && !string.IsNullOrEmpty(chosen.upgradeName))
                     desc += $"\n\n<color=#FFD966>강화: {chosen.upgradeName}</color>\n{chosen.description}";
@@ -119,9 +117,50 @@ public class UIPlayerStatusPanel : MonoBehaviour
                 _skillTooltips[i].Set(string.IsNullOrEmpty(title) ? _defaultTitles[i] : title, desc);
             }
         }
+        RefreshGemGauges();
     }
 
-    // 내 플레이어의 보석이 바뀌었을 때만 아이콘·설명을 다시 채운다
+    // 보석 게이지: 박은 보석마다 한 칸씩 그 보석 색으로, 강화가 붙으면 모두 금색
+    void RefreshGemGauges()
+    {
+        var gems = SkillGemManager.Instance;
+        if (gems == null) return;
+        _gemFills ??= new Image[_skillMasteryFills.Length][];
+
+        for (int i = 0; i < _skillMasteryFills.Length; i++)
+        {
+            if (_skillMasteryFills[i] == null) continue;
+            var fills = _gemFills[i] ??= CreateGemFills(_skillMasteryFills[i], gems.MaxGems);
+            var skill = (Defines.SKILL)i;
+            bool upgraded = gems.GetChosen(_player, skill) != null;
+            int filled = 0;
+            for (int slot = 0; slot < fills.Length; slot++)
+            {
+                var gem = gems.GetGem(_player, skill, slot);
+                if (gem == Defines.GemType.None) continue;
+                var fill = fills[filled++];
+                fill.enabled = true;
+                fill.fillAmount = (float)filled / fills.Length;
+                fill.color = upgraded ? GemDoneColor : SkillGemManager.GemColor(gem);
+            }
+            for (int k = filled; k < fills.Length; k++) fills[k].enabled = false;
+        }
+    }
+
+    // 게이지를 칸 수만큼 겹쳐 둔다. 짧은 앞 칸이 위에 그려져서, 긴 뒤 칸은 끝부분만 보인다
+    static Image[] CreateGemFills(Image original, int count)
+    {
+        var fills = new Image[count];
+        fills[0] = original;
+        for (int k = 1; k < count; k++)
+        {
+            fills[k] = Instantiate(original, original.transform.parent);
+            fills[k].transform.SetSiblingIndex(fills[k - 1].transform.GetSiblingIndex());
+        }
+        return fills;
+    }
+
+    // 내 플레이어의 보석이 바뀌었을 때만 아이콘·설명·게이지를 다시 채운다
     void HandleGemsChanged(PlayerController player)
     {
         if (player == _player) ApplyCharacter();
@@ -169,19 +208,6 @@ public class UIPlayerStatusPanel : MonoBehaviour
         SetCooldown(2, _player.SuperSkillCooldownRatio, _player.SuperSkillCooldownLeft);
         SetCooldown(3, _player.SpecialSkillCooldownRatio, _player.SpecialSkillCooldownLeft);
 
-        // 보석 게이지 (박은 수만큼 그 보석 색으로, 강화가 붙으면 금색)
-        var gemManager = SkillGemManager.Instance;
-        if (gemManager != null)
-        {
-            for (int i = 0; i < _skillMasteryFills.Length; i++)
-            {
-                var fill = _skillMasteryFills[i];
-                if (fill == null) continue;
-                var skill = (Defines.SKILL)i;
-                fill.fillAmount = (float)gemManager.GetCount(_player, skill) / Mathf.Max(1, gemManager.MaxGems);
-                fill.color = gemManager.GetChosen(_player, skill) != null ? GemDoneColor : SkillGemManager.GemColor(gemManager.GetGem(_player, skill));
-            }
-        }
 
         if (!inBattle) RefreshName(); // 연습방에서 닉네임을 바꿀 수 있으므로 (전투 중에는 바뀔 일이 없다)
     }

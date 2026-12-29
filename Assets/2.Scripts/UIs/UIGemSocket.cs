@@ -12,7 +12,7 @@ using static Defines;
 ///   고른 보석을 버릴 수도 있다 (확인창을 거친다).
 /// - OpenFullStorage: 보상으로 보석을 얻었는데 보관함이 가득일 때. 새 보석이 위에 표시되고,
 ///   보관함 보석을 박아서 자리를 비우거나 (새 보석이 그 자리에 들어간다), 보관함 보석 하나와 바꾸거나, 넘긴다.
-/// 다른 보석이 박힌 스킬을 고르면 "기존 보석이 사라진다" 확인창을 띄운다.
+/// 스킬에 박힌 보석을 누르면 뺄 수 있다 (확인창을 거친다). 뺀 보석은 부서져 사라지고, 상점에서는 대신 판다.
 /// 열려 있는 동안 이 화면의 플레이어는 움직이지 않는다.
 /// </summary>
 public class UIGemSocket : MonoBehaviour
@@ -24,6 +24,8 @@ public class UIGemSocket : MonoBehaviour
     static readonly Color Gold = new Color(1f, 0.85f, 0.35f);
     static readonly Color Warn = new Color(1f, 0.55f, 0.45f);
     static readonly Color EmptySlot = new Color(1f, 1f, 1f, 0.12f);
+    static readonly Color GemSlot = new Color(0.45f, 0.43f, 0.55f);  // 보석이 박힌 칸 (누를 수 있다)
+    static readonly Color SellColor = new Color(0.75f, 0.55f, 0.2f);
 
     const float PanelW = 1240f;
     const float RowH = 132f, RowGap = 14f;
@@ -171,7 +173,9 @@ public class UIGemSocket : MonoBehaviour
         }
         else
         {
-            _discardButton = Button(_panel, bx, by, BtnW, 64f, "고른 보석 버리기", new Color(0.8f, 0.35f, 0.3f), OpenDiscardConfirm);
+            _discardButton = Selling
+                ? Button(_panel, bx, by, BtnW, 64f, $"고른 보석 팔기 ({Gems.SellPrice}G)", SellColor, OpenDiscardConfirm)
+                : Button(_panel, bx, by, BtnW, 64f, "고른 보석 버리기", new Color(0.8f, 0.35f, 0.3f), OpenDiscardConfirm);
             _discardButton.interactable = false; // 보석을 고르면 켜진다 (BuildStorage)
             Button(_panel, bx + BtnW + BtnGap, by, BtnW, 64f, "닫기", new Color(0.35f, 0.35f, 0.42f), () => Finish(false));
         }
@@ -193,7 +197,7 @@ public class UIGemSocket : MonoBehaviour
         int size = Gems != null ? Gems.StorageSize : 3;
         int count = stored != null ? stored.Count : 0;
         string guide = _pending != GemType.None ? "보관함 보석을 박아 자리를 비우거나, 버릴 보석을 골라 바꾸거나, 넘기세요"
-                     : count > 0 ? "보관함에서 박거나 버릴 보석을 고르세요"
+                     : count > 0 ? (Selling ? "보관함에서 박거나 팔 보석을 고르세요" : "보관함에서 박거나 버릴 보석을 고르세요")
                      : "보관한 보석이 없어요";
         Text(_storageArea, 0, StorageTop - 6, PanelW, 34, $"{guide} ({count}/{size})", 26, SubText, TextAlignmentOptions.Center);
 
@@ -292,15 +296,18 @@ public class UIGemSocket : MonoBehaviour
             Icon(row, 16, 16, 100, SkillIcon(i));
             Text(row, 132, 14, 220, 40, SkillGemManager.SkillName(skill), 32, Color.white, TextAlignmentOptions.Left, bold: true);
 
-            // 박힌 보석 3칸
-            var cur = Gems != null ? Gems.GetGem(_player, skill) : GemType.None;
+            // 박힌 보석 3칸 (보석이 있는 칸을 누르면 뺀다)
             int count = Gems != null ? Gems.GetCount(_player, skill) : 0;
             int max = Gems != null ? Gems.MaxGems : 3;
             for (int k = 0; k < max; k++)
             {
                 float sx = 132f + k * 56f;
-                var bg = Box(row, sx, 64, 48, 48, EmptySlot);
-                if (k < count && Gems != null) Icon(bg, 4, 4, 40, Gems.GemIcon(cur));
+                var gem = Gems != null ? Gems.GetGem(_player, skill, k) : GemType.None;
+                if (gem == GemType.None) { Box(row, sx, 64, 48, 48, EmptySlot); continue; }
+
+                int slot = k;
+                var gemButton = Button(row, sx, 64, 48, 48, "", GemSlot, () => OpenRemoveConfirm(skill, slot));
+                Icon(gemButton.transform, 4, 4, 40, Gems.GemIcon(gem));
             }
 
             // 지금 상태
@@ -308,11 +315,11 @@ public class UIGemSocket : MonoBehaviour
             if (count == 0) now = "<color=#9A9AB0>보석 없음</color>";
             else
             {
-                now = $"<color=#{ColorUtility.ToHtmlStringRGB(SkillGemManager.GemColor(cur))}>{SkillGemManager.GemName(cur)} {count}/{max}</color>  {Gems.StatText(_player, skill, cur, count)}";
+                now = Gems.SocketText(_player, skill);
                 var chosen = Gems.GetChosen(_player, skill);
                 if (chosen != null) now += $"\n<color=#FFD966>강화: {chosen.upgradeName}</color>";
             }
-            var nowText = Text(row, 320, 14, 400, RowH - 28, now, 22, SubText, TextAlignmentOptions.TopLeft);
+            var nowText = Text(row, 312, 14, 408, RowH - 28, now, 20, SubText, TextAlignmentOptions.TopLeft);
             nowText.textWrappingMode = TextWrappingModes.Normal;
 
             // 이 보석을 박으면
@@ -321,22 +328,25 @@ public class UIGemSocket : MonoBehaviour
             if (_gem == GemType.None || Gems == null)
             {
                 after = "<color=#9A9AB0>위에서 보석을 먼저 고르세요</color>";
+                if (count > 0) after += $"\n<color=#9A9AB0>{RemoveGuide}</color>";
                 btn.interactable = false;
             }
-            else if (!Gems.CanSocket(_player, skill, _gem))
+            else if (!Gems.CanSocket(_player, skill))
             {
-                after = "<color=#9A9AB0>이미 가득 찼어요</color>";
+                after = $"<color=#9A9AB0>빈 칸이 없어요\n{RemoveGuide}</color>";
                 btn.interactable = false;
             }
             else
             {
                 btn.interactable = true;
-                int next = Gems.WillReplace(_player, skill, _gem) || cur != _gem ? 1 : count + 1;
+                int same = Gems.GetCount(_player, skill, _gem); // 이미 박힌 같은 보석
+                int next = same + 1;
                 var up = Gems.GetUpgradeFor(_player, skill, _gem);
                 string upName = up != null ? up.upgradeName : "(준비 중)";
-                after = $"→ {SkillGemManager.GemName(_gem)} {next}/{max}  {Gems.StatText(_player, skill, _gem, next)}";
+                after = $"→ {SkillGemManager.GemName(_gem)} {next}개  {Gems.StatText(_player, skill, _gem, next)}";
                 if (next >= max) after += $"\n<color=#FFD966>강화 획득: {upName}</color>\n<size=18>{(up != null ? up.description : "")}</size>";
-                else after += $"\n<color=#B8B8CC>{max}개: {upName}</color>";
+                else if (same == count) after += $"\n<color=#B8B8CC>같은 보석 {max}개: {upName}</color>";
+                else after += "\n<color=#9A9AB0>다른 보석이 섞여 있어 강화는 붙지 않아요</color>";
             }
             var afterText = Text(row, 730, 10, w - 744, RowH - 20, after, 21, Color.white, TextAlignmentOptions.TopLeft);
             afterText.textWrappingMode = TextWrappingModes.Normal;
@@ -359,30 +369,50 @@ public class UIGemSocket : MonoBehaviour
     void OnClickSkill(SKILL skill)
     {
         if (_finished || _confirm != null || Gems == null || _gem == GemType.None) return;
-        if (!Gems.CanSocket(_player, skill, _gem)) return;
-
-        if (Gems.WillReplace(_player, skill, _gem)) OpenReplaceConfirm(skill);
-        else Socket(skill);
+        if (Gems.CanSocket(_player, skill)) Socket(skill);
     }
 
-    // 다른 보석이 박힌 스킬에 넣으려 할 때
-    void OpenReplaceConfirm(SKILL skill)
+    // ── 빼기 · 버리기 (상점에서는 팔기) ───────────────────────
+
+    bool Selling => Gems != null && Gems.SellPrice > 0;
+
+    string RemoveGuide => Selling ? $"박힌 보석을 누르면 {Gems.SellPrice}G에 팔 수 있어요" : "박힌 보석을 누르면 부수고 뺄 수 있어요";
+
+    // 스킬에 박힌 보석을 누르면
+    void OpenRemoveConfirm(SKILL skill, int slot)
     {
-        var cur = Gems.GetGem(_player, skill);
-        int count = Gems.GetCount(_player, skill);
+        if (_finished || _confirm != null || Gems == null) return;
+        var gem = Gems.GetGem(_player, skill, slot);
+        if (gem == GemType.None) return;
+
         var chosen = Gems.GetChosen(_player, skill);
-        string msg = $"{SkillGemManager.SkillName(skill)}에는 이미 {ColoredName(cur, $" {count}개")}" +
-                     (chosen != null ? $"와 강화 '{chosen.upgradeName}'" : "") + "가 있어요.\n" +
-                     $"{ColoredName(_gem)}을(를) 넣으면 기존 보석은 사라져요.";
-        OpenConfirm("정말 넣을까요?", msg, () => Socket(skill));
+        string msg = $"{SkillGemManager.SkillName(skill)}에서 {ColoredName(gem, " 1개")}를 " +
+                     (Selling ? $"빼서 {ColoredGold(Gems.SellPrice)}에 팔아요." : "빼요. 뺀 보석은 부서져서 사라져요.");
+        if (chosen != null) msg += $"\n강화 '{chosen.upgradeName}'도 함께 풀려요.";
+        OpenConfirm(Selling ? "정말 팔까요?" : "정말 뺄까요?", msg, () => RemoveSocketed(skill, slot));
+    }
+
+    void RemoveSocketed(SKILL skill, int slot)
+    {
+        if (!Gems.RemoveGem(_player, skill, slot)) return; // 화면은 HandleGemsChanged가 다시 그린다
+        PlayRemoveSfx();
     }
 
     // 고른 보관함 보석을 버리려 할 때
     void OpenDiscardConfirm()
     {
         if (_finished || _confirm != null || Gems == null || _storedIndex < 0) return;
-        OpenConfirm("정말 버릴까요?", $"{ColoredName(_gem, " 1개")}를 버려요.\n버린 보석은 되찾을 수 없어요.", DiscardSelected);
+        if (Selling) OpenConfirm("정말 팔까요?", $"{ColoredName(_gem, " 1개")}를 {ColoredGold(Gems.SellPrice)}에 팔아요.", DiscardSelected);
+        else OpenConfirm("정말 버릴까요?", $"{ColoredName(_gem, " 1개")}를 버려요.\n버린 보석은 되찾을 수 없어요.", DiscardSelected);
     }
+
+    void PlayRemoveSfx()
+    {
+        if (Selling) SoundManager.Instance.PlaySFX("SFX/DropCoin");
+        else SoundManager.Instance.PlaySFXPitch("SFX/Gen_TipPing", 0.7f, 0.6f);
+    }
+
+    static string ColoredGold(int amount) => $"<color=#{ColorUtility.ToHtmlStringRGB(Gold)}>{amount}G</color>";
 
     void DiscardSelected()
     {
@@ -390,8 +420,8 @@ public class UIGemSocket : MonoBehaviour
         // 선택부터 푼다 (꺼내는 순간 HandleGemsChanged가 보관함과 스킬 줄을 다시 그린다)
         _storedIndex = -1;
         _gem = GemType.None;
-        Gems.TakeStored(_player, index);
-        SoundManager.Instance.PlaySFXPitch("SFX/Gen_TipPing", 0.7f, 0.6f);
+        Gems.DiscardStored(_player, index);
+        PlayRemoveSfx();
     }
 
     static string ColoredName(GemType gem, string suffix = "") =>
@@ -446,7 +476,7 @@ public class UIGemSocket : MonoBehaviour
         _gem = GemType.None;
         _storedIndex = -1;
 
-        bool upgraded = Gems.GetCount(_player, skill) >= Gems.MaxGems;
+        bool upgraded = Gems.GetChosen(_player, skill) != null;
         SoundManager.Instance.PlaySFXPitch(upgraded ? "SFX/Gen_GaugeReady" : "SFX/Gen_Buff", 1.1f, 0.8f);
         RefreshRows();
 
