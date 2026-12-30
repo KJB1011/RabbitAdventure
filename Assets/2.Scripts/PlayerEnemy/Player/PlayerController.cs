@@ -122,7 +122,8 @@ public class PlayerController : MonoBehaviour
     bool _isAttack = false;
     bool _isGameOver = false; // 조작할 수 없는 상태 (쓰러졌거나, 게임이 끝났거나)
     bool _isDead = false;     // HP가 0이 되어 쓰러진 상태 (부활·노드 재시작 전까지)
-    bool _isControllable = true;
+    bool _isControllable = true;  // 스킬 연출·구역 이동이 켜고 끈다
+    int _uiLockCount = 0;         // 조작을 막고 있는 창의 수
     bool _boundaryEnabled = true;
 
     // 바라보는 방향 고정 (노드 이동 연출 중에는 마우스와 상관없이 한 방향만 보게)
@@ -209,7 +210,7 @@ public class PlayerController : MonoBehaviour
         : Mathf.Max(0f, _specialSkillCooldown);
     public int DashCharges => _dashCharges;
     public int MaxDashCharges => _maxDashCharges;
-    public bool IsControllable => _isControllable;
+    public bool IsControllable => _isControllable && _uiLockCount == 0;
     public float AttackEmpowerRate => _attackEmpowerRate;
 
     // 외부 효과(아티팩트·버프)용 스탯 변경
@@ -254,17 +255,27 @@ public class PlayerController : MonoBehaviour
         _uiPlayerSkill.SetCoolDown(SKILL.SPECIAL, SpecialSkillCooldownRatio);
     }
 
-    // 플레이어 움직임 제어 함수
+    // 플레이어 움직임 제어 함수 (스킬 연출·구역 이동용. 창은 아래의 PushUiLock을 쓴다)
     public void SetControllable(bool value)
     {
         _isControllable = value;
     }
+
+    /// <summary>
+    /// 창(보석함·상점 등)이 열려 있는 동안 조작을 막는다. 반드시 PopUiLock과 짝으로.
+    /// SetControllable과 따로 세기 때문에, 필살기 도중에 창이 열리고 닫혀도 서로의 잠금을 건드리지 않는다
+    /// </summary>
+    public void PushUiLock() => _uiLockCount++;
+    public void PopUiLock() => _uiLockCount = Mathf.Max(0, _uiLockCount - 1);
 
     // 캐릭터 맵 제한 제어 함수
     public void SetBoundary(bool enabled)
     {
         _boundaryEnabled = enabled;
     }
+
+    /// <summary>지금 왼쪽을 보고 있는지</summary>
+    public bool IsFacingLeft => _spriteRenderer.flipX;
 
     // 바라보는 방향을 고정 / 해제 (해제하면 다시 마우스 방향을 따라간다)
     public void LockFacing(bool faceRight)
@@ -358,7 +369,7 @@ public class PlayerController : MonoBehaviour
         if (!_isAttack || _skills.KeepAimingWhileAttacking)
             _playerAttack.transform.right = dir;
 
-        if (!_isDashing && _isControllable && !_isGameOver)
+        if (!_isDashing && IsControllable && !_isGameOver)
             transform.Translate(_dir * _speed * _moveSpeedRate * SpeedModifierProduct * Time.deltaTime);
 
         if (_boundaryEnabled)
@@ -391,7 +402,7 @@ public class PlayerController : MonoBehaviour
     void OnAttack()
     {
         if (_isGameOver) return;
-        if (!_isControllable) return;
+        if (!IsControllable) return;
         if (_mainSkillCooldown > 0) return;
         if (_isDashing) return;
         if (_isAttack) return;
@@ -407,7 +418,7 @@ public class PlayerController : MonoBehaviour
     void OnDash()
     {
         if (_isGameOver) return;
-        if (!_isControllable) return;
+        if (!IsControllable) return;
         if (_isDashing) return;
         if (_isAttack) return;
         if (_dashCharges <= 0) return;
@@ -425,7 +436,7 @@ public class PlayerController : MonoBehaviour
     void OnSuperSkill()
     {
         if (_isGameOver) return;
-        if (!_isControllable) return;
+        if (!IsControllable) return;
         if (_superSkillCooldown > 0) return;
         if (_isAttack) return;
         if (!_skills.CanUseSuper) return;
@@ -438,7 +449,7 @@ public class PlayerController : MonoBehaviour
     void OnSpecialSkill()
     {
         if (_isGameOver) return;
-        if (!_isControllable) return;
+        if (!IsControllable) return;
         if (_specialSkillCooldown > 0) return;
         if (_isAttack) return;
 

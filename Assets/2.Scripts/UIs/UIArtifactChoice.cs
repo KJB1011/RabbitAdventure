@@ -42,7 +42,6 @@ public class UIArtifactChoice : MonoBehaviour
     Action<int> _onChosen;   // 고른 카드 번호
     Action _onClosed;
     PlayerController _player;
-    bool _wasControllable;   // 열기 전의 조작 상태 (상점 안에서 열려도 닫을 때 원래대로)
     bool _isChoosing;
     string _defaultTitle;
 
@@ -97,12 +96,11 @@ public class UIArtifactChoice : MonoBehaviour
 
         if (_titleText != null) _titleText.text = string.IsNullOrEmpty(title) ? _defaultTitle : title;
 
-        // 조작 잠금 (상점과 같은 방식). 닫을 때 원래 상태로 되돌리기 위해 기억해 둔다
+        // 조작 잠금 (상점과 같은 방식)
         _player = IngameManager.Instance != null ? IngameManager.Instance.Player : null; // 고르는 이 화면의 플레이어
         if (_player != null)
         {
-            _wasControllable = _player.IsControllable;
-            _player.SetControllable(false);
+            _player.PushUiLock();
         }
 
         // 패널을 먼저 켠다 (꺼진 상태에서는 카드의 Awake가 아직 실행되지 않았을 수 있다)
@@ -160,7 +158,7 @@ public class UIArtifactChoice : MonoBehaviour
     void Close()
     {
         _panel.gameObject.SetActive(false);
-        if (_player != null) _player.SetControllable(_wasControllable);
+        if (_player != null) _player.PopUiLock();
 
         // 콜백 안에서 다시 열 수도 있으니 비워 둔 뒤 호출
         var callback = _onClosed;

@@ -16,7 +16,7 @@ MonoBehaviour:
   type: 30
   gem: 1
   upgradeName: "\uC800\uACA9"
-  description: "\uD654\uBA74\uC774 \uC5B4\uB450\uC6CC\uC9C0\uACE0 3\uCD08 \uC548\uC5D0
+  description: "\uD654\uBA74\uC774 \uC5B4\uB450\uC6CC\uC9C0\uACE0 2\uCD08 \uC548\uC5D0
     \uCEE4\uC11C \uC704\uCE58\uB85C\n\uC544\uC8FC \uAC15\uD55C \uD55C \uBC1C\uC744
     \uC3E9\uB2C8\uB2E4. (3000%, \uC774\uB3D9 \uBD88\uAC00)"
   icon: {fileID: 21300000, guid: bf83f5ad2136dde45b19f9e9bed34461, type: 3}

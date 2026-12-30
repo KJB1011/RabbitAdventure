@@ -3,20 +3,21 @@ using TMPro;
 using UnityEngine;
 
 /// <summary>
-/// 적에게 걸린 디버프(화상·젖음)를 관리하고, 머리 위에 아이콘 + 남은 시간을 띄운다.
+/// 적에게 걸린 디버프(화상·젖음·열상 등)를 관리하고, 머리 위에 아이콘 + 남은 시간을 띄운다.
 /// 적 오브젝트에 처음 디버프가 걸릴 때 EnemyBase.Debuffs가 자동으로 붙인다 (프리팹 수정 필요 없음).
 ///
 ///   화상 : 지속 시간 동안 일정 간격(TickInterval)마다 피해 (다시 걸면 시간이 새로 시작, 피해는 더 센 쪽)
 ///   젖음 : 지속 시간 동안 받는 피해 증가 (EnemyBase.DamageTaken이 DamageTakenMultiplier를 곱한다)
 ///   마력 붕괴 : 젖음처럼 받는 피해 증가 (마법사 특수기 강화)
+///   열상 : 화상처럼 지속 피해. 걸려 있는 동안 총잡이 기본기에 맞으면 추가 피해 (추가 피해는 RabbitGunnerSkills가 준다)
 /// ExtendAll로 걸려 있는 모든 디버프의 시간을 늘릴 수 있다 (디버프 관련 효과·아티팩트용).
 ///
 /// 디버프는 적에게 걸리는 것이라 어느 플레이어의 공격이든 함께 적용된다 (멀티플레이).
-/// 아이콘 그림은 Resources/UI/Debuff_Burn, Debuff_Wet, Debuff_Decay.
+/// 아이콘 그림은 Resources/UI/Debuff_Burn, Debuff_Wet, Debuff_Decay, Debuff_Bleed.
 /// </summary>
 public class EnemyDebuffs : MonoBehaviour
 {
-    public enum Kind { Burn, Wet, Decay }
+    public enum Kind { Burn, Wet, Decay, Bleed }
 
     const float TickInterval = 0.25f;
     const float IconSize = 0.42f;      // 아이콘 한 칸 크기 (월드 단위)
@@ -24,12 +25,14 @@ public class EnemyDebuffs : MonoBehaviour
     const float HeadMargin = 0.35f;    // 적 그림 위쪽 끝에서 아이콘까지
 
     static readonly Color BurnTextColor = new Color(1f, 0.55f, 0.25f);
+    public static readonly Color BleedTextColor = new Color(1f, 0.35f, 0.45f);
 
     class Entry
     {
         public Kind kind;
         public float until;
-        public float value;        // 화상: 한 틱 피해, 젖음: 받는 피해 증가 비율 (0.3 = +30%)
+        public float value;        // 화상·열상: 한 틱 피해, 젖음: 받는 피해 증가 비율 (0.3 = +30%)
+        public Defines.AttackType? source; // 지속 피해를 어느 공격의 피해로 집계할지 (null이면 기타)
         public float nextTick;
         public SpriteRenderer icon;
         public TextMeshPro timeText;
@@ -78,7 +81,10 @@ public class EnemyDebuffs : MonoBehaviour
     /// <summary>젖음: duration초 동안 받는 피해 +bonus (0.3 = +30%)</summary>
     public void ApplyWet(float duration, float bonus) => Apply(Kind.Wet, duration, bonus);
 
-    void Apply(Kind kind, float duration, float value)
+    /// <summary>열상: duration초 동안 틱마다 tickDamage 피해 (source 공격의 피해로 집계)</summary>
+    public void ApplyBleed(float duration, int tickDamage, Defines.AttackType source) => Apply(Kind.Bleed, duration, tickDamage, source);
+
+    void Apply(Kind kind, float duration, float value, Defines.AttackType? source = null)
     {
         if (_enemy == null || _enemy.IsDead) return;
         var e = Find(kind);
@@ -91,6 +97,7 @@ public class EnemyDebuffs : MonoBehaviour
         }
         e.until = Time.time + duration;     // 다시 걸면 시간이 새로 시작
         e.value = Mathf.Max(e.value, value); // 세기는 더 센 쪽
+        e.source = source;
     }
 
     Entry Find(Kind kind)
@@ -109,16 +116,16 @@ public class EnemyDebuffs : MonoBehaviour
         {
             var e = _entries[i];
 
-            // 화상 틱 (지속 시간이 끝나는 프레임까지 밀린 틱은 모두 처리)
-            if (e.kind == Kind.Burn)
+            // 화상·열상 틱 (지속 시간이 끝나는 프레임까지 밀린 틱은 모두 처리)
+            if (e.kind == Kind.Burn || e.kind == Kind.Bleed)
             {
                 while (Time.time >= e.nextTick && e.nextTick <= e.until)
                 {
                     e.nextTick += TickInterval;
                     int dmg = Mathf.Max(1, Mathf.RoundToInt(e.value));
-                    _enemy.DamageTaken(dmg);
+                    _enemy.DamageTaken(dmg, e.source);
                     if (DamageTextManager.Instance != null)
-                        DamageTextManager.Instance.ShowColored(dmg, BurnTextColor, 0.7f, transform.position);
+                        DamageTextManager.Instance.ShowColored(dmg, e.kind == Kind.Bleed ? BleedTextColor : BurnTextColor, 0.7f, transform.position);
                     if (_enemy.IsDead) { ClearAll(); return; }
                 }
             }
@@ -165,6 +172,7 @@ public class EnemyDebuffs : MonoBehaviour
         {
             Kind.Burn => "UI/Debuff_Burn",
             Kind.Wet => "UI/Debuff_Wet",
+            Kind.Bleed => "UI/Debuff_Bleed",
             _ => "UI/Debuff_Decay",
         });
         var go = new GameObject($"Debuff_{e.kind}");

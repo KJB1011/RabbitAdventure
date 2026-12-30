@@ -41,7 +41,7 @@ public class UIGemSocket : MonoBehaviour
     Action<bool> _onDone;
     bool _finished;
     bool _socketing;                  // 박는 중 (보석 변경 알림을 스스로 처리하므로 무시)
-    bool _wasControllable;
+    bool _lockedPlayer;               // 플레이어 조작을 막아 둔 상태
     PlayerController _player;
 
     RectTransform _panel;
@@ -125,8 +125,8 @@ public class UIGemSocket : MonoBehaviour
         _player = player;
         if (_player != null)
         {
-            _wasControllable = _player.IsControllable;
-            _player.SetControllable(false);
+            _lockedPlayer = true;
+            _player.PushUiLock();
         }
 
         var canvas = gameObject.AddComponent<Canvas>();
@@ -509,7 +509,8 @@ public class UIGemSocket : MonoBehaviour
     {
         if (this == null) return;
         _finished = true;
-        if (_player != null) _player.SetControllable(_wasControllable);
+        if (_lockedPlayer && _player != null) _player.PopUiLock();
+        _lockedPlayer = false; // 두 번 풀지 않게
         var cb = _onDone;
         _onDone = null;
         Destroy(gameObject);

@@ -5,6 +5,7 @@ using static Defines;
 /// <summary>
 /// 토끼 총잡이 특수기 강화 "포탑".
 /// 정해진 시간 동안 그 자리에 서서, 가장 가까운 적에게 일정 간격으로 유도탄(HomingMissile)을 쏜다.
+/// 설치할 때 플레이어가 보던 쪽을 계속 바라보고, 유도탄은 항상 그쪽 총구에서 나와 적에게 휘어 간다.
 /// 한 번에 하나만 (새로 설치하면 예전 것은 사라진다). RabbitGunnerSkills가 Spawn으로 만든다.
 /// </summary>
 public class GunTurret : MonoBehaviour
@@ -14,14 +15,18 @@ public class GunTurret : MonoBehaviour
     Sprite _missileSprite;
     Material _material;
     float _life, _interval, _damageRate, _fireTimer;
+    GunnerFx _fx;
+
+    static readonly Color FireColor = new Color(1f, 0.6f, 0.3f);
 
     public static GunTurret Spawn(Vector2 pos, PlayerController owner, Sprite turretSprite, Sprite missileSprite,
-                                  Material material, int sortingLayerId, float duration, float interval, float damageRate)
+                                  Material material, int sortingLayerId, float duration, float interval, float damageRate, GunnerFx fx)
     {
         var go = new GameObject("GunTurret");
         go.transform.position = pos;
         var t = go.AddComponent<GunTurret>();
         t._owner = owner;
+        t._fx = fx;
         t._missileSprite = missileSprite;
         t._material = material;
         t._life = duration;
@@ -31,16 +36,29 @@ public class GunTurret : MonoBehaviour
 
         t._sprite = go.AddComponent<SpriteRenderer>();
         t._sprite.sprite = turretSprite;
+        t._sprite.flipX = owner.IsFacingLeft; // 그림은 오른쪽을 보고 있다
         if (material != null) t._sprite.sharedMaterial = material;
         t._sprite.sortingLayerID = sortingLayerId;
         t._sprite.sortingOrder = 3;
 
-        // 뿅 하고 나타남
-        go.transform.localScale = Vector3.zero;
-        go.transform.DOScale(1f, 0.25f).SetEase(Ease.OutBack);
-        VFXManager.Instance.Play("BlinkStartVFX", pos);
-        SoundManager.Instance.PlaySFXPitch("SFX/Gen_Reload", 0.8f);
+        // 하늘에서 떨어져 쿵 하고 박힌다
+        const float DropHeight = 3f, DropTime = 0.18f;
+        go.transform.position = pos + Vector2.up * DropHeight;
+        go.transform.DOMove(pos, DropTime).SetEase(Ease.InQuad).OnComplete(() => t.Land(pos));
         return t;
+    }
+
+    void Land(Vector2 pos)
+    {
+        if (_fx == null) return;
+        Vector2 feet = pos + Vector2.down * 0.3f;
+        _fx.Ring(feet, 1.3f, 0.12f, 0.28f, FireColor);
+        _fx.Smoke(feet, Vector2.left * 1.5f, 5, 0.45f);
+        _fx.Smoke(feet, Vector2.right * 1.5f, 5, 0.45f);
+        _fx.Sparks(feet, Vector2.up, 70f, 12, 8f, FireColor);
+        transform.DOPunchScale(new Vector3(0.35f, -0.35f, 0f), 0.25f, 4);
+        SoundManager.Instance.PlaySFXPitch("SFX/Gen_Reload", 0.8f);
+        SoundManager.Instance.PlaySFXPitch("SFX/Gen_WallBonk", 1.2f, 0.5f);
     }
 
     void Update()
@@ -58,24 +76,44 @@ public class GunTurret : MonoBehaviour
         if (target == null) { _fireTimer = 0.1f; return; } // 적이 없으면 기다린다
         _fireTimer = _interval;
 
-        // 적 쪽을 바라보고, 옆으로 살짝 튀어나가듯 발사 → 휘어서 날아간다
-        Vector2 toTarget = (Vector2)target.transform.position - (Vector2)transform.position;
-        _sprite.flipX = toTarget.x < 0f;
-        float side = Random.value < 0.5f ? 1f : -1f;
-        Vector2 launchDir = Quaternion.Euler(0f, 0f, side * Random.Range(40f, 70f)) * toTarget.normalized;
-        Vector2 muzzle = (Vector2)transform.position + new Vector2(_sprite.flipX ? -0.25f : 0.25f, 0.12f);
-        HomingMissile.Launch(muzzle, launchDir, target, _owner, _damageRate, _missileSprite, _material, _sprite.sortingLayerID);
+        // 바라보는 쪽 총구에서 살짝 퍼지며 발사 → 적 쪽으로 휘어서 날아간다 (적이 뒤에 있으면 크게 돌아간다)
+        Vector2 forward = _sprite.flipX ? Vector2.left : Vector2.right;
+        Vector2 launchDir = Quaternion.Euler(0f, 0f, Random.Range(-30f, 30f)) * forward;
+        Vector2 muzzle = (Vector2)transform.position + forward * 0.3f + Vector2.up * 0.07f; // 그림의 총구 끝
+        var style = HomingMissile.Style.Turret;
+        style.onImpact = MissileImpact;
+        HomingMissile.Launch(muzzle, launchDir, target, _owner, _damageRate, _missileSprite, _material, _sprite.sortingLayerID, style, null);
+
+        // 포구 불꽃 + 탄피
+        _fx.Sparks(muzzle, launchDir, 25f, 6, 8f, FireColor);
+        _fx.Glow(muzzle, 0.8f, 0.09f, new Color(1f, 0.8f, 0.45f, 0.7f));
+        _fx.Smoke(muzzle, launchDir, 2, 0.3f);
+        _fx.Casings(transform.position, forward);
 
         transform.DOKill(true);
         transform.DOPunchScale(new Vector3(0.2f, -0.15f, 0f), 0.15f, 1);
         SoundManager.Instance.PlaySFXPitch("SFX/Gen_Gunshot", 1.5f, 0.35f);
     }
 
-    /// <summary>시간이 다 됐거나 새 포탑으로 바꿀 때</summary>
+    // 유도탄이 맞은 자리 (포탑이 사라진 뒤에 맞을 수도 있다)
+    void MissileImpact(Vector2 point, Vector2 dir)
+    {
+        if (_fx == null) return;
+        _fx.Sparks(point, -dir, 80f, 9, 9f, FireColor);
+        _fx.Ring(point, 0.6f, 0.07f, 0.18f, FireColor);
+    }
+
+    /// <summary>시간이 다 됐거나 새 포탑으로 바꿀 때: 탄피와 연기를 쏟으며 분해된다</summary>
     public void Despawn()
     {
         if (this == null) return;
         VFXManager.Instance.Play("BlinkStartVFX", transform.position);
+        if (_fx != null)
+        {
+            _fx.Casings(transform.position, Vector2.zero, 10);
+            _fx.Smoke(transform.position, Vector2.up, 6, 0.5f);
+            _fx.Sparks(transform.position, Vector2.up, 180f, 10, 6f, FireColor);
+        }
         Destroy(gameObject);
     }
 
@@ -99,10 +137,11 @@ public class HomingMissile : MonoBehaviour
         public Color bodyColor;
         public Color trailHead;      // 꼬리 앞쪽 색
         public Color trailTail;      // 꼬리 끝 색
+        public System.Action<Vector2, Vector2> onImpact; // 맞은 자리의 추가 연출 (위치, 날아가던 방향). 없으면 null
 
         public static Style Turret => new Style
         {
-            speed = 9f, turnRate = 540f, lifeTime = 3f, trailTime = 0.25f, trailWidth = 0.12f,
+            speed = 9f, turnRate = 540f, lifeTime = 3f, trailTime = 0.32f, trailWidth = 0.17f,
             bodyColor = new Color(1f, 0.7f, 0.35f),
             trailHead = new Color(1f, 0.85f, 0.4f), trailTail = new Color(1f, 0.4f, 0.15f),
         };
@@ -236,6 +275,7 @@ public class HomingMissile : MonoBehaviour
             {
                 if (_owner != null) chest.TakeDamage(Mathf.Max(1, Mathf.RoundToInt(_owner.DamageReturn() * _damageRate)));
                 VFXManager.Instance.Play("MissileHitVFX", transform.position); // 유도탄 착탄 (작은 폭발)
+                _style.onImpact?.Invoke(transform.position, _dir);
                 Finish();
                 return true;
             }
@@ -246,6 +286,7 @@ public class HomingMissile : MonoBehaviour
     void Hit(EnemyBase enemy, Collider2D col)
     {
         VFXManager.Instance.Play("MissileHitVFX", transform.position); // 유도탄 착탄 (작은 폭발)
+        _style.onImpact?.Invoke(transform.position, _dir);
         if (_onHit != null)
             _onHit(enemy, col, transform.position, _dir); // 피해·이펙트는 쏜 쪽에서
         else

@@ -27,7 +27,7 @@ using static Defines;
 /// 회피기 숙련도 강화
 ///   특수탄 장전 : 구르기로 장전하면 맨 위 3발이 소이탄 (맞으면 2초 화상, 초당 20%). 탄환 줄에 주황색
 ///   백스텝 산탄 : 커서 반대쪽으로 최대 거리만큼 구르며, 출발할 때 커서 쪽으로 산탄 5발 (각 40%, 총알 안 씀)
-///   탄피 폭탄   : 구르기 출발 자리에 탄피를 떨어뜨리고 1초 뒤 폭발 (150%)
+///   탄피 폭탄   : 구르기 출발 자리에 탄피를 떨어뜨리고 잠시 뒤 폭발. 맞은 적은 열상 (지속 피해 + 기본기에 맞으면 추가 피해)
 ///   퀵 드로우   : 구르기가 끝나고 3초 안에 쏘는 첫 발은 확정 치명타 + 관통
 ///
 /// 특수기 숙련도 강화 (하나만, 특수기 동작이 바뀐다)
@@ -38,7 +38,7 @@ using static Defines;
 ///
 /// 필살기 숙련도 강화 (하나만, 시간을 멈추거나 느리게 하지 않는다 — 멀티플레이 고려)
 ///   마무리 일제사격 : 쌍권총 그대로 + 끝나는 순간 즉시 재장전하고 그 탄을 모두 연사 (소이탄·기본기 강화 적용)
-///   저격           : 화면이 어두워지고 이동 불가, 3초 안에 클릭한 커서 위치(아주 좁은 범위)에 3000% 한 발
+///   저격           : 화면이 어두워지고 이동 불가, 제한 시간 안에 클릭한 커서 위치(아주 좁은 범위)에 3000% 한 발
 ///   당근 개틀링    : 8초 동안 총알 무제한 + 특수기 사용 불가, 꾹 눌러 1초 예열 후 연사 (40%, 이동속도 80% 감소)
 ///   당근 폭격      : 커서 위치(반경 3)에 3초 동안 포탄이 떨어짐 (0.25초마다, 각 120%)
 /// </summary>
@@ -99,6 +99,9 @@ public class RabbitGunnerSkills : CharacterSkills
     [SerializeField] float _bombDelay = 1f;
     [SerializeField] float _bombRadius = 1.6f;
     [SerializeField] float _bombDamageRate = 1.5f;     // 150%
+    [SerializeField] float _bleedDuration = 4f;        // 폭발에 맞은 적이 열상에 걸리는 시간
+    [SerializeField] float _bleedRatePerSecond = 0.2f; // 열상의 초당 피해 비율
+    [SerializeField] float _bleedBonusRate = 0.2f;     // 열상인 적이 기본기에 맞으면 따로 들어가는 피해 (그 한 발 피해 대비)
 
     [Header("회피기 강화: 퀵 드로우")]
     [SerializeField] float _quickDrawWindow = 3f;      // 구르기가 끝나고 이 시간 안의 첫 발
@@ -130,7 +133,7 @@ public class RabbitGunnerSkills : CharacterSkills
     [SerializeField] float _finaleInterval = 0.07f;    // 재장전한 탄을 쏟아붓는 간격
 
     [Header("필살기 강화: 저격")]
-    [SerializeField] float _sniperMaxTime = 3f;        // 발동부터 쏘기까지 최대 시간 (지나면 자동 발사)
+    [SerializeField] float _sniperMaxTime = 2f;        // 발동부터 쏘기까지 최대 시간 (지나면 자동 발사)
     [SerializeField] float _sniperDamageRate = 30f;    // 3000%
     [SerializeField] float _sniperRadius = 0.35f;      // 맞는 범위 (매우 좁게)
 
@@ -200,10 +203,20 @@ public class RabbitGunnerSkills : CharacterSkills
     int MagazineSize =>_magazineSize * (_isDual ? _dualMagazineScale : 1);
 
     UIAmmoBar _ammoBar;
+    GunnerFx _fx; // 탄피·불티·연기 같은 연출
+
+    static readonly Color SparkColor = new Color(1f, 0.75f, 0.35f);
+    static readonly Color RubyColor = new Color(1f, 0.35f, 0.4f);              // 루비 강화가 터질 때의 불티
+    static readonly Color BeamColor = new Color(1f, 0.7f, 0.3f);               // 차지샷·저격 (적 공격 예고의 빨강과 구분되는 금빛)
+    static readonly Color HotTracerColor = new Color(1f, 0.5f, 0.2f, 1f);      // 속사가 달아올랐을 때
+    static readonly Color DualGoldColor = new Color(1f, 0.85f, 0.35f, 1f);     // 쌍권총: 원래 총
+    static readonly Color DualOrangeColor = new Color(1f, 0.58f, 0.32f, 1f);   // 쌍권총: 두 번째 총
 
     protected override void Awake()
     {
         base.Awake();
+        _fx = gameObject.AddComponent<GunnerFx>();
+        _fx.Init(Player, EffectMaterial);
         _baseMagazineSize = _magazineSize;
         _baseReloadTime = _reloadTime;
         _bullets = _magazineSize;
@@ -341,6 +354,7 @@ public class RabbitGunnerSkills : CharacterSkills
         public bool pierce;        // 길 위의 모든 적을 뚫는지 (아니면 처음 맞은 1명만)
         public bool forceCrit;     // 확정 치명타
         public bool incendiary;    // 맞으면 화상
+        public bool heavy;         // 묵직한 한 발 (차지샷·저격): 맞은 자리의 연출이 크다
         public AttackType type;    // 적중 알림 종류 (아티팩트용)
         public float radius;       // 탄 반지름 (0이면 가는 선 판정)
     }
@@ -349,7 +363,35 @@ public class RabbitGunnerSkills : CharacterSkills
     void PlayShotSound()
     {
         if (_isGatling) SoundManager.Instance.PlaySFXPitch("SFX/Gen_GatlingShot", UnityEngine.Random.Range(0.95f, 1.05f), 0.55f);
-        else SoundManager.Instance.PlaySFXVaried("SFX/Gen_Gunshot", 0.06f);
+        else SoundManager.Instance.PlaySFXVaried("SFX/Gen_Gunshot", 0.06f, 1f + 0.25f * _rapidHeat); // 속사는 갈수록 높게
+    }
+
+    float _rapidHeat; // 속사로 탄을 쏟아낸 정도 (0 → 1, 속사가 아니면 0). 연출에만 쓴다
+
+    // 보통 탄의 궤적: 속은 하얗고 겉은 빛나게. 속사는 갈수록 굵고 붉게, 쌍권총은 총마다 다른 색
+    void ShowPlainTracer(SpriteRenderer gun, Vector2 muzzle, Vector2 end, float scale)
+    {
+        Color glow = _isDual ? (gun == _offhandGun ? DualOrangeColor : DualGoldColor) : DefaultTracerColor;
+        glow = Color.Lerp(glow, HotTracerColor, _rapidHeat);
+        glow.a = 0.4f;
+        float width = scale * (1f + 0.6f * _rapidHeat);
+        ShowTracer(muzzle, end, width * 2.6f, glow, 1.5f, withFlash: false);
+        ShowTracer(muzzle, end, width, Color.Lerp(DefaultTracerColor, Color.white, 0.5f), 1f);
+    }
+
+    // 한 발마다: 탄피가 튀고 총구에서 불티와 연기. 탄창의 마지막 한 발은 더 크게
+    void ShotFx(SpriteRenderer gun, Vector2 muzzle, Vector2 aim, bool lastBullet)
+    {
+        if (_isGatling || gun == null) return; // 개틀링은 너무 많이 쏘므로 제외
+        Color color = Color.Lerp(SparkColor, HotTracerColor, _rapidHeat);
+        _fx.Casings(gun.transform.position, aim);
+        _fx.Sparks(muzzle, aim, 24f, lastBullet ? 14 : 5, lastBullet ? 13f : 9f, color);
+        _fx.Smoke(muzzle, aim, lastBullet ? 4 : 1);
+        _fx.Glow(muzzle, lastBullet ? 1.3f : 0.7f, 0.08f, new Color(color.r, color.g, color.b, 0.6f));
+        if (!lastBullet) return;
+
+        _fx.Ring(muzzle, 0.8f, 0.08f, 0.2f, color);
+        _fx.BarrelSmoke(() => MuzzleOf(gun), 0.7f);
     }
 
     // 몸 → 커서 방향 (총구가 커서보다 앞에 있어도 방향이 뒤집히지 않게)
@@ -401,6 +443,7 @@ public class RabbitGunnerSkills : CharacterSkills
             pierce = charged || quick,
             forceCrit = quick,
             incendiary = incendiary,
+            heavy = charged,
             type = type,
             radius = ShotRadius(SkillOf(type)),
         };
@@ -411,7 +454,8 @@ public class RabbitGunnerSkills : CharacterSkills
             LaunchHomingShot(muzzle, aim, shot, quick);
             PlayShotSound();
             if (quick) SoundManager.Instance.PlaySFXPitch("SFX/Gen_TipPing", 1.4f, 0.7f);
-            if (gun != null) StartCoroutine(RecoilRoutine(gun.transform, gun == _offhandGun ? _offhandRestPos : _gunRestPos, 0.08f));
+            Recoil(gun, 0.08f);
+            ShotFx(gun, muzzle, aim, !free && _bullets <= 0);
             if (!free && _bullets <= 0) StartReload();
             return;
         }
@@ -419,11 +463,15 @@ public class RabbitGunnerSkills : CharacterSkills
         Vector2 end = CastShot(muzzle, aim, _maxRange, shot);
 
         // 총알 궤적 + 총구 불꽃 + 소리 + 반동
-        if (charged) ShowTracer(muzzle, end, 2.5f * tracerScale, ChargedTracerColor, 2.5f); // 굵고 오래 남는 금빛
+        if (charged)
+        {
+            ShowTracer(muzzle, end, 2.5f * tracerScale, ChargedTracerColor, 2.5f); // 굵고 오래 남는 금빛
+            ChargedShotFx(muzzle, aim, end, tracerScale);
+        }
         else if (quick) ShowTracer(muzzle, end, 1.8f * tracerScale, QuickDrawTracerColor, 1.3f); // 하얗고 굵게
         else if (incendiary) ShowTracer(muzzle, end, 1.3f * tracerScale, IncendiaryTracerColor, 1f); // 주황
         else if (_isGatling) ShowTracer(muzzle, end, 0.7f * tracerScale, GatlingTracerColor, 0.8f); // 가늘고 짧게 (많이 쏘므로)
-        else ShowTracer(muzzle, end, tracerScale, null, 1f);
+        else ShowPlainTracer(gun, muzzle, end, tracerScale);
 
         if (charged)
         {
@@ -435,7 +483,8 @@ public class RabbitGunnerSkills : CharacterSkills
             PlayShotSound();
             if (quick) SoundManager.Instance.PlaySFXPitch("SFX/Gen_TipPing", 1.4f, 0.7f); // "팅!"
         }
-        if (gun != null) StartCoroutine(RecoilRoutine(gun.transform, gun == _offhandGun ? _offhandRestPos : _gunRestPos, charged ? 0.18f : 0.08f));
+        Recoil(gun, charged ? 0.18f : 0.08f);
+        ShotFx(gun, muzzle, aim, !free && _bullets <= 0);
 
         if (!free && _bullets <= 0) StartReload();
     }
@@ -516,6 +565,19 @@ public class RabbitGunnerSkills : CharacterSkills
         IngameManager.Instance.Flash(enemy.CharSprite, 0.05f);
         DamageTextManager.Instance.Show(damage, isCrit, enemy.transform.position);
         VFXManager.Instance.Play("HitSpark", point, Quaternion.LookRotation(dir, Vector3.back));
+        if (!_isGatling) // 맞은 자리에서 쏜 쪽으로 불티가 되튄다 (치명타는 더 많이)
+        {
+            Color color = Color.Lerp(SparkColor, HotTracerColor, _rapidHeat);
+            _fx.Sparks(point, -dir, 60f, isCrit ? 14 : 7, isCrit ? 11f : 8f, color);
+            _fx.Glow(point, isCrit ? 1.2f : 0.7f, 0.1f, new Color(color.r, color.g, color.b, 0.6f));
+        }
+
+        if (shot.heavy) // 몸을 꿰뚫고 뒤로 터져 나간다
+        {
+            _fx.Sparks(point, dir, 30f, 22, 16f, RubyColor);
+            _fx.Ring(point, 1.3f, 0.14f, 0.25f, BeamColor);
+            _fx.Glow(point, 2f, 0.14f, new Color(1f, 0.9f, 0.7f, 0.8f));
+        }
 
         // 칼끝 일격으로 터진 치명타: 노란 타격 이펙트 + "칭!" (일반 치명타와 구분)
         if (tipCrit)
@@ -534,7 +596,37 @@ public class RabbitGunnerSkills : CharacterSkills
         // 소이탄: 화상
         if (shot.incendiary) StartBurn(enemy);
 
+        // 열상(탄피 폭탄)인 적이 기본기에 맞으면 추가 피해
+        if (shot.type == AttackType.Basic) HitBleeding(enemy, point, damage);
+
         Player.NotifyAttackHit(enemy, shot.type);
+    }
+
+    // ── 회피기 강화: 탄피 폭탄의 열상 ────────────────────────
+    // 열상에 걸린다: 지속 피해 (EnemyDebuffs가 처리) + 붉게 베인 자국
+    void StartBleed(EnemyBase enemy)
+    {
+        if (enemy == null || enemy.IsDead) return;
+        int tick = Mathf.Max(1, Mathf.RoundToInt(Player.DamageReturn(AttackType.Dash) * _bleedRatePerSecond * 0.25f)); // 한 틱 피해 (EnemyDebuffs의 틱 간격)
+        enemy.Debuffs.ApplyBleed(_bleedDuration, tick, AttackType.Dash);
+        for (int i = -1; i <= 1; i++) CutMark((Vector2)enemy.transform.position + Vector2.right * (i * 0.3f), 1.3f, 0.35f);
+    }
+
+    // 방금 맞은 한 발(hitDamage)과 별개로 한 번 더 들어가는 피해 (작은 토끼 친구처럼 숫자도 따로 뜬다)
+    void HitBleeding(EnemyBase enemy, Vector2 point, int hitDamage)
+    {
+        if (enemy.IsDead || !enemy.Debuffs.Has(EnemyDebuffs.Kind.Bleed)) return;
+        int bonus = Mathf.Max(1, Mathf.RoundToInt(hitDamage * _bleedBonusRate));
+        enemy.DamageTaken(bonus, AttackType.Dash); // 탄피 폭탄은 회피기 강화
+        DamageTextManager.Instance.ShowColored(bonus, EnemyDebuffs.BleedTextColor, 0.8f, enemy.transform.position + Vector3.up * 0.8f);
+        CutMark(point, 0.9f, 0.18f);
+    }
+
+    // 비스듬히 베인 붉은 자국
+    void CutMark(Vector2 center, float length, float life)
+    {
+        Vector2 half = Quaternion.Euler(0f, 0f, UnityEngine.Random.Range(50f, 70f)) * Vector2.right * (length * 0.5f);
+        _fx.Beam(center - half, center + half, 0.14f, life, RubyColor);
     }
 
     // ── 회피기 강화: 특수탄 장전 (소이탄 화상) ───────────────
@@ -575,8 +667,23 @@ public class RabbitGunnerSkills : CharacterSkills
     // ── 회피기 강화: 백스텝 산탄 · 탄피 폭탄 · 퀵 드로우 ─────
     public override bool DashAwayFromCursor => _hasBackstep;
 
+    Vector2 _lastGhostPos; // 구르기 잔상을 마지막으로 남긴 자리
+
+    public override void OnDashMoving()
+    {
+        const float GhostGap = 0.8f;
+        if (Vector2.Distance(_lastGhostPos, transform.position) < GhostGap) return;
+        _lastGhostPos = transform.position;
+        _fx.Afterimage(new Color(1f, 0.8f, 0.5f, 0.45f));
+    }
+
     public override void OnDashStarted(Vector2 startPos)
     {
+        // 구르며 재장전: 쓴 만큼의 빈 탄피가 우수수 떨어진다
+        _lastGhostPos = startPos;
+        _fx.Afterimage(new Color(1f, 0.8f, 0.5f, 0.6f));
+        _fx.Casings(startPos, Vector2.zero, Mathf.Min(MagazineSize - _bullets, 12));
+
         if (_hasBackstep) FireBuckshot();
         if (_hasCasingBomb) _thrownRoutines.Add(StartCoroutine(CasingBombRoutine(startPos)));
     }
@@ -599,7 +706,7 @@ public class RabbitGunnerSkills : CharacterSkills
         }
         SoundManager.Instance.PlaySFXPitch("SFX/Gen_Gunshot", 0.6f);
         SoundManager.Instance.PlaySFXPitch("SFX/Gen_Gunshot", 0.8f, 0.7f);
-        if (_gun != null) StartCoroutine(RecoilRoutine(_gun.transform, _gunRestPos, 0.2f));
+        Recoil(_gun, 0.2f);
     }
 
     // 출발 자리에 탄피 꾸러미를 떨어뜨리고, 1초 뒤 터진다
@@ -617,26 +724,45 @@ public class RabbitGunnerSkills : CharacterSkills
         }
         sr.sortingOrder = 2;
         sr.color = new Color(0.95f, 0.75f, 0.35f);
-        go.transform.localScale = Vector3.one * 1.6f;
+        const float BombScale = 1.6f;
+        go.transform.localScale = Vector3.one * BombScale;
+
+        // 터질 범위 (수류탄과 같은 하늘색 점선 고리)
+        float radius = _bombRadius * Player.RangeFor(SKILL.SUB);
+        var ring = MakeAreaSprite("CasingBombRing", Resources.Load<Sprite>("UI/GrenadeRing"), pos, sr.sortingLayerID, 1, GrenadeAreaColor(0.6f), radius);
+        if (ring != null) _thrownObjects.Add(ring.gameObject);
         go.transform.rotation = Quaternion.Euler(0f, 0f, UnityEngine.Random.Range(0f, 360f));
         SoundManager.Instance.PlaySFXPitch("SFX/Gen_TipPing", 0.8f, 0.5f); // 탄피 떨어지는 "팅"
 
-        // 깜빡이며 점점 빨라진다
-        float t = 0f;
+        // 깜빡이며 점점 빨라지고, 도화선처럼 불티가 튀다가 터지기 직전에 부풀어 오른다
+        const float SwellTime = 0.2f;
+        float t = 0f, nextSpark = 0f;
         while (t < _bombDelay)
         {
             t += Time.deltaTime;
+            if (t >= nextSpark)
+            {
+                nextSpark = t + 0.07f;
+                _fx.Sparks(pos, Vector2.up, 50f, 1 + Mathf.RoundToInt(3f * t / _bombDelay), 5f, SparkColor);
+            }
+            float swell = Mathf.Clamp01((t - (_bombDelay - SwellTime)) / SwellTime);
+            go.transform.localScale = Vector3.one * (BombScale * (1f + 0.8f * swell));
+            if (ring != null) ring.transform.Rotate(0f, 0f, -120f * Time.deltaTime);
             float blink = Mathf.Lerp(6f, 22f, t / _bombDelay);
             sr.color = Mathf.Sin(t * blink) > 0f ? new Color(1f, 0.4f, 0.2f) : new Color(0.95f, 0.75f, 0.35f);
             yield return null;
         }
         Destroy(go);
+        if (ring != null) Destroy(ring.gameObject);
 
-        // 펑!
+        // 펑! (탄피가 파편처럼 사방으로)
         VFXManager.Instance.Play("ExplosionSmallVFX", pos);
+        _fx.Blast(pos, radius, BeamColor, 16);
+        _fx.Sparks(pos, Vector2.up, 180f, 14, 14f, RubyColor);
+        IngameManager.Instance.ShakeCamera(0.12f, 0.12f);
         SoundManager.Instance.PlaySFX("SFX/AreaDamage", 0.7f);
         var hitEnemies = new HashSet<EnemyBase>();
-        foreach (var col in HitQuery.TargetsInCircle(pos, _bombRadius * Player.RangeFor(SKILL.SUB)))
+        foreach (var col in HitQuery.TargetsInCircle(pos, radius))
         {
             if (col.TryGetComponent(out EnemyHitbox _))
             {
@@ -646,6 +772,7 @@ public class RabbitGunnerSkills : CharacterSkills
                 enemy.DamageTaken(damage, AttackType.Dash);
                 IngameManager.Instance.Flash(enemy.CharSprite, 0.08f);
                 DamageTextManager.Instance.Show(damage, isCrit, enemy.transform.position);
+                StartBleed(enemy);
                 Player.NotifyAttackHit(enemy, AttackType.Dash);
                 continue;
             }
@@ -686,12 +813,67 @@ public class RabbitGunnerSkills : CharacterSkills
         return _offhandTurn ? _offhandGun : _gun;
     }
 
-    // 뒤로 살짝 밀렸다가 돌아오는 반동
+    // ── 총의 움직임 (반동·돌리기). 총마다 한 번에 하나만 → 새 동작이 앞 동작을 끊는다
+    Coroutine _gunMotion, _offhandMotion;
+
+    void PlayGunMotion(SpriteRenderer gun, Func<Transform, Vector3, IEnumerator> motion)
+    {
+        if (gun == null) return;
+        bool offhand = gun == _offhandGun;
+        ref Coroutine running = ref (offhand ? ref _offhandMotion : ref _gunMotion);
+        if (running != null) StopCoroutine(running);
+        running = StartCoroutine(motion(gun.transform, offhand ? _offhandRestPos : _gunRestPos));
+    }
+
+    void Recoil(SpriteRenderer gun, float kick) => PlayGunMotion(gun, (t, rest) => RecoilRoutine(t, rest, kick));
+    void Twirl(SpriteRenderer gun) => PlayGunMotion(gun, TwirlRoutine);
+
+    // 위쪽이 어느 회전 방향인지 (왼쪽을 볼 때는 총 그림이 위아래로 뒤집혀 있다)
+    float GunUpSide => Player.Attack.transform.right.x < 0f ? -1f : 1f;
+
+    // 뒤로 밀리며 총구가 들렸다가 부드럽게 돌아오는 반동
     IEnumerator RecoilRoutine(Transform gun, Vector3 rest, float kick)
     {
-        gun.localPosition = rest - Vector3.right * kick;
-        yield return new WaitForSeconds(0.06f);
-        if (gun != null) gun.localPosition = rest;
+        const float Duration = 0.13f, AnglePerKick = 220f;
+        for (float t = 0f; t < Duration; t += Time.deltaTime)
+        {
+            float k = 1f - t / Duration;
+            k *= k;
+            gun.localPosition = rest - Vector3.right * (kick * k);
+            gun.localRotation = Quaternion.Euler(0f, 0f, kick * AnglePerKick * k * GunUpSide);
+            yield return null;
+        }
+        RestGun(gun, rest);
+    }
+
+    // 손가락에 걸고 한 바퀴 빙글 (장전 끝, 쌍권총 시작)
+    IEnumerator TwirlRoutine(Transform gun, Vector3 rest)
+    {
+        const float Duration = 0.28f;
+        gun.localPosition = rest;
+        for (float t = 0f; t < Duration; t += Time.deltaTime)
+        {
+            float k = 1f - t / Duration;
+            gun.localRotation = Quaternion.Euler(0f, 0f, 360f * k * k * -GunUpSide);
+            yield return null;
+        }
+        RestGun(gun, rest);
+    }
+
+    static void RestGun(Transform gun, Vector3 rest)
+    {
+        gun.localPosition = rest;
+        gun.localRotation = Quaternion.identity;
+    }
+
+    // 하던 동작을 멈추고 두 총을 원래 자리로 (노드 이동·재시작)
+    void ResetGuns()
+    {
+        if (_gunMotion != null) StopCoroutine(_gunMotion);
+        if (_offhandMotion != null) StopCoroutine(_offhandMotion);
+        _gunMotion = _offhandMotion = null;
+        if (_gun != null) RestGun(_gun.transform, _gunRestPos);
+        if (_offhandGun != null) RestGun(_offhandGun.transform, _offhandRestPos);
     }
 
     Vector2 MuzzleOf(SpriteRenderer gun) => gun != null
@@ -746,6 +928,7 @@ public class RabbitGunnerSkills : CharacterSkills
     {
         float held = 0f;
         bool charging = false, full = false;
+        int loaded = 1; // 모은 총알 수 (다 모을 때까지 한 발씩 "틱")
 
         while (Player.IsAttackKeyHeld && !Player.IsGameOver)
         {
@@ -765,9 +948,21 @@ public class RabbitGunnerSkills : CharacterSkills
                 if (_gun != null) _chargeGlow = VFXManager.Instance.PlayAttached("GunChargeOrbVFX", _gun.transform, Vector3.right * _muzzleOffset);
                 SoundManager.Instance.PlaySFXPitch("SFX/Gen_ChargeStep", 0.9f, 0.6f);
             }
+            if (charging)
+            {
+                float p = Mathf.Clamp01((held - _chargeStartDelay) / _chargeTime);
+                ChargingFx(p);
+                if (loaded < _chargeBulletCost && p >= (float)loaded / _chargeBulletCost && p < 1f)
+                {
+                    loaded++;
+                    ChargeStepFx(false);
+                    SoundManager.Instance.PlaySFXPitch("SFX/Gen_ChargeStep", 0.9f + 0.12f * loaded, 0.5f);
+                }
+            }
             if (charging && !full && held >= _chargeStartDelay + _chargeTime)
             {
                 full = true;
+                ChargeStepFx(true);
                 _chargeReadyFx = PlayMuzzleShine();
                 SoundManager.Instance.PlaySFXPitch("SFX/Gen_ChargeStep", 1.4f);
                 StartCoroutine(FullChargeFlash());
@@ -782,6 +977,47 @@ public class RabbitGunnerSkills : CharacterSkills
         onDone?.Invoke();
     }
 
+    // 모으는 동안 매 프레임: 총구로 빛이 빨려 들고, 조준선이 또렷해지고, 총이 떨린다 (p: 모은 정도 0~1)
+    void ChargingFx(float p)
+    {
+        if (_gun == null) return;
+        Vector2 muzzle = MuzzleOf(_gun);
+        bool full = p >= 1f;
+        if (Time.time >= _nextGather)
+        {
+            _nextGather = Time.time + Mathf.Lerp(0.1f, 0.04f, p);
+            _fx.Gather(muzzle, Mathf.Lerp(0.7f, 1.2f, p), 2, full ? RubyColor : BeamColor);
+        }
+        _fx.SetAimLine(muzzle, muzzle + AimDirection() * _maxRange, Mathf.Lerp(0.02f, 0.06f, p),
+                       new Color(BeamColor.r, BeamColor.g, BeamColor.b, Mathf.Lerp(0.15f, 0.6f, p)), 0f);
+        _gun.transform.localPosition = _gunRestPos + (Vector3)(UnityEngine.Random.insideUnitCircle * (0.025f * p));
+    }
+    float _nextGather;
+
+    // 총알이 한 발씩 모일 때마다 / 다 모였을 때
+    void ChargeStepFx(bool full)
+    {
+        if (_gun == null) return;
+        Vector2 muzzle = MuzzleOf(_gun);
+        _fx.Ring(muzzle, full ? 1.4f : 0.6f, full ? 0.12f : 0.06f, 0.22f, BeamColor);
+        if (full) _fx.Sparks(muzzle, Vector2.up, 180f, 16, 9f, RubyColor);
+    }
+
+    // 다 모은 한 발: 굵은 빛줄기가 남고, 지나간 길에 충격파와 불티가 터진다
+    void ChargedShotFx(Vector2 muzzle, Vector2 aim, Vector2 end, float scale)
+    {
+        _fx.Beam(muzzle, end, 0.45f * scale, 0.45f, BeamColor);
+        for (int i = 0; i < 3; i++)
+            _fx.Ring(muzzle + aim * (1.2f + i * 2.4f), 1.1f - i * 0.25f, 0.09f, 0.25f + i * 0.06f, BeamColor);
+        for (int i = 1; i <= 12; i++)
+            _fx.Sparks(muzzle + aim * i, aim, 90f, 2, 5f, i % 2 == 0 ? RubyColor : SparkColor);
+        _fx.Sparks(muzzle, aim, 35f, 20, 15f, RubyColor);
+        _fx.Smoke(muzzle, aim * 1.5f, 7, 0.5f);
+        _fx.Glow(muzzle, 2.2f, 0.12f, new Color(1f, 0.9f, 0.7f, 0.8f));
+        _fx.BarrelSmoke(() => MuzzleOf(_gun), 0.9f);
+        IngameManager.Instance.ShakeCamera(0.15f, 0.15f);
+    }
+
     // 다 모였을 때 몸이 한 번 하얗게 번쩍
     IEnumerator FullChargeFlash()
     {
@@ -794,6 +1030,8 @@ public class RabbitGunnerSkills : CharacterSkills
     {
         Player.SetMoveSpeedRate(1f);
         Player.SetFlash(0f);
+        _fx.HideAimLine();
+        if (_gun != null) _gun.transform.localPosition = _gunRestPos; // 떨리던 총을 제자리로
         ReturnFx(ref _chargeGlow);
         ReturnFx(ref _chargeReadyFx);
     }
@@ -817,6 +1055,7 @@ public class RabbitGunnerSkills : CharacterSkills
     {
         _isReloading = true;
         SoundManager.Instance.PlaySFXPitch("SFX/Gen_Reload", 1f, 0.8f);
+        if (_gun != null) _fx.Magazine(_gun.transform.position); // 빈 탄창을 떨어뜨린다
         float t = 0f;
         while (t < _reloadTime)
         {
@@ -825,6 +1064,17 @@ public class RabbitGunnerSkills : CharacterSkills
             yield return null;
         }
         FinishReload();
+        ReloadDoneFx();
+        SoundManager.Instance.PlaySFXPitch("SFX/Gen_Reload", 1.5f, 0.45f); // 다 됐다는 "철컥"
+    }
+
+    // 장전이 끝났다: 총을 한 바퀴 돌리고 총구가 반짝
+    void ReloadDoneFx()
+    {
+        if (_gun == null || _isGatling) return;
+        Twirl(_gun);
+        if (_isDual) Twirl(_offhandGun);
+        _fx.Glow(MuzzleOf(_gun), 0.9f, 0.2f, new Color(1f, 0.95f, 0.75f, 0.8f));
     }
 
     // 즉시 가득 채움 (회피기, 쌍권총 시작, 노드 재시작)
@@ -842,7 +1092,13 @@ public class RabbitGunnerSkills : CharacterSkills
     {
         bool wasNotFull = _bullets < MagazineSize || _isReloading;
         FinishReload();
-        if (wasNotFull) SoundManager.Instance.PlaySFXPitch("SFX/Gen_Reload", 1.25f, 0.8f); // 구르며 철컥
+        if (wasNotFull)
+        {
+            SoundManager.Instance.PlaySFXPitch("SFX/Gen_Reload", 1.25f, 0.8f); // 구르며 철컥
+            ReloadDoneFx();
+        }
+        _fx.Smoke((Vector2)transform.position + Vector2.down * 0.5f, Vector2.left, 3); // 일어서며 양옆으로 먼지
+        _fx.Smoke((Vector2)transform.position + Vector2.down * 0.5f, Vector2.right, 3);
 
         // 특수탄 장전: 맨 위 3발이 소이탄
         if (_hasIncendiary)
@@ -922,6 +1178,10 @@ public class RabbitGunnerSkills : CharacterSkills
             VFXManager.Instance.Play("PowerBurstVFX", transform.position); // 힘이 솟는 빛 (사방으로 퍼지는 빛줄기)
         }
 
+        // 발밑에서 충격파와 함께 시작 → 쏠수록 달아오르다가 마지막 한 발은 크게
+        _fx.Ring(transform.position, 1.6f, 0.1f, 0.25f, HotTracerColor);
+        int startBullets = Mathf.Max(1, _bullets);
+
         while (!Player.IsGameOver)
         {
             bool free = Time.time < freeUntil;
@@ -930,7 +1190,10 @@ public class RabbitGunnerSkills : CharacterSkills
                 ReturnFx(ref _overdriveFx); // 무료 구간 끝 → 총구 빛 끄기
                 if (_bullets <= 0) break;
             }
+            _rapidHeat = free ? 0f : Mathf.Clamp01(1f - (_bullets - 1f) / startBullets); // 마지막 한 발이 1
             Fire(false, free, type: AttackType.Super); // 특수기 적중으로 알림
+            _rapidHeat = 0f;
+            if (!free && _bullets <= 0) IngameManager.Instance.ShakeCamera(0.12f, 0.08f);
             yield return new WaitForSeconds(RapidInterval);
         }
 
@@ -1007,7 +1270,7 @@ public class RabbitGunnerSkills : CharacterSkills
         SoundManager.Instance.PlaySFXPitch("SFX/Gen_Gunshot", 0.55f);
         SoundManager.Instance.PlaySFX("SFX/HeavyHit", 0.7f);
         IngameManager.Instance.ShakeCamera(0.15f, 0.12f);
-        if (_gun != null) StartCoroutine(RecoilRoutine(_gun.transform, _gunRestPos, 0.25f));
+        Recoil(_gun, 0.25f);
         StartReload();
     }
 
@@ -1020,7 +1283,7 @@ public class RabbitGunnerSkills : CharacterSkills
         if (_turret != null) _turret.Despawn();
         Vector2 pos = (Vector2)transform.position + _turretSpawnOffset;
         _turret = GunTurret.Spawn(pos, Player, _turretSprite, Resources.Load<Sprite>("UI/AmmoBullet"), EffectMaterial,
-                                  _gun != null ? _gun.sortingLayerID : 0, _turretDuration, _turretInterval, _turretDamageRate);
+                                  _gun != null ? _gun.sortingLayerID : 0, _turretDuration, _turretInterval, _turretDamageRate, _fx);
         yield break;
     }
 
@@ -1214,7 +1477,7 @@ public class RabbitGunnerSkills : CharacterSkills
     // ── 필살기 강화: 저격 ────────────────────────────────────
     SniperScopeUI _scopeUI;
 
-    // 화면이 어두워지고 조준경이 뜬다. 이동 불가, 최대 3초 안에 클릭한 커서 위치로 아주 강한 한 발 (시간이 다 되면 자동 발사)
+    // 화면이 어두워지고 조준경이 뜬다. 이동 불가, 제한 시간 안에 클릭한 커서 위치로 아주 강한 한 발 (시간이 다 되면 자동 발사)
     IEnumerator SniperRoutine()
     {
         CancelCharge();
@@ -1228,11 +1491,19 @@ public class RabbitGunnerSkills : CharacterSkills
 
         // 필살기를 누를 때 이미 좌클릭을 누르고 있었다면, 한 번 뗐다가 다시 눌러야 쏜다
         bool needRelease = Player.IsAttackKeyHeld;
-        float left = _sniperMaxTime;
+        float left = _sniperMaxTime, nextBeat = 0.6f;
         while (left > 0f && !Player.IsGameOver)
         {
             left -= Time.deltaTime;
             _scopeUI.SetTime(Mathf.Max(0f, left));
+            SniperAimFx(1f - left / _sniperMaxTime);
+            nextBeat -= Time.deltaTime;
+            if (nextBeat <= 0f && left > 0f) // 숨을 참고 조준하는 심장 박동 (갈수록 빨라진다)
+            {
+                nextBeat = Mathf.Lerp(0.25f, 0.6f, left / _sniperMaxTime);
+                _scopeUI.Beat();
+                SoundManager.Instance.PlaySFXPitch("SFX/Gen_ChargeStep", 0.5f, 0.45f);
+            }
             if (!Player.IsAttackKeyHeld) needRelease = false;
             else if (!needRelease) break;
             yield return null;
@@ -1250,6 +1521,36 @@ public class RabbitGunnerSkills : CharacterSkills
     {
         if (_scopeUI != null) _scopeUI.Close();
         _scopeUI = null;
+        _fx.HideAimLine();
+    }
+
+    // 조준하는 동안 매 프레임: 총구에서 커서까지 조준선, 총구로 모이는 빛
+    void SniperAimFx(float p)
+    {
+        if (_gun == null) return;
+        Vector2 muzzle = MuzzleOf(_gun);
+        _fx.SetAimLine(muzzle, Utils.GetMousePos(), 0.03f, new Color(BeamColor.r, BeamColor.g, BeamColor.b, 0.35f), 0.8f);
+        if (Time.time < _nextGather) return;
+        _nextGather = Time.time + Mathf.Lerp(0.09f, 0.04f, p);
+        _fx.Gather(muzzle, 1.3f, 2, BeamColor);
+    }
+
+    // 저격 한 발: 오래 남는 빛줄기 + 맞은 자리에서 사방으로 뻗는 빛살과 겹겹의 충격파
+    void SniperShotFx(Vector2 muzzle, Vector2 dir, Vector2 point)
+    {
+        _fx.Beam(muzzle, point, 0.7f, 0.7f, BeamColor);
+        _fx.Glow(muzzle, 3f, 0.14f, new Color(1f, 0.9f, 0.7f, 0.9f));
+        _fx.Sparks(muzzle, dir, 40f, 26, 17f, SparkColor);
+        _fx.Smoke(muzzle, dir * 1.8f, 10, 0.6f);
+        _fx.Ring(muzzle, 1.6f, 0.12f, 0.3f, BeamColor);
+        _fx.BarrelSmoke(() => MuzzleOf(_gun), 1.4f);
+        if (_gun != null) _fx.Casings(_gun.transform.position, dir);
+
+        _fx.Rays(point, 10, 3.2f, 0.22f, 0.4f, BeamColor);
+        _fx.Blast(point, 2.2f, BeamColor, 0);
+        _fx.Ring(point, 3.8f, 0.12f, 0.5f, Color.white);
+        _fx.Sparks(point, Vector2.up, 180f, 40, 20f, RubyColor);
+        _fx.Sparks(point, dir, 25f, 24, 22f, RubyColor); // 뒤로 뚫고 나가는 불티
     }
 
     void FireSniper(Vector2 point)
@@ -1257,7 +1558,7 @@ public class RabbitGunnerSkills : CharacterSkills
         Vector2 muzzle = MuzzleOf(_gun);
         Vector2 dir = point - muzzle;
         dir = dir.sqrMagnitude > 0.0001f ? dir.normalized : (Vector2)Player.Attack.transform.right;
-        var shot = new Shot { rate = _damageRate * _sniperDamageRate * SpecialMul, type = AttackType.Special };
+        var shot = new Shot { rate = _damageRate * _sniperDamageRate * SpecialMul, heavy = true, type = AttackType.Special };
 
         // 커서 위치의 아주 좁은 범위만
         var hitEnemies = new HashSet<EnemyBase>();
@@ -1278,6 +1579,7 @@ public class RabbitGunnerSkills : CharacterSkills
 
         // 굵고 하얀 탄도 + 큰 총구 섬광
         ShowTracer(muzzle, point, 4f, new Color(1f, 0.97f, 0.9f, 1f), 3f);
+        SniperShotFx(muzzle, dir, point);
 
         // 맞은 자리에 강렬한 이펙트
         VFXManager.Instance.Play("SpecialHit", point);
@@ -1289,7 +1591,7 @@ public class RabbitGunnerSkills : CharacterSkills
         SoundManager.Instance.PlaySFXPitch("SFX/Gen_Gunshot", 0.4f);
         SoundManager.Instance.PlaySFX("SFX/HeavyHit");
         SoundManager.Instance.PlaySFX("SFX/AreaDamage", 0.6f);
-        if (_gun != null) StartCoroutine(RecoilRoutine(_gun.transform, _gunRestPos, 0.3f));
+        Recoil(_gun, 0.3f);
     }
 
     // ── 필살기 강화: 당근 개틀링 ─────────────────────────────
@@ -1489,7 +1791,23 @@ public class RabbitGunnerSkills : CharacterSkills
         FloatingTextManager.Instance.ShowItemEffect("쌍권총!", new Color(1f, 0.85f, 0.35f), transform.position);
         VFXManager.Instance.Play("PowerBurstVFX", transform.position); // 힘이 솟는 빛 (사방으로 퍼지는 빛줄기)
 
-        yield return new WaitForSeconds(_dualDuration);
+        // 두 총을 빙글 돌리며 뽑아 들고, 금빛 충격파와 함께 탄피가 쏟아진다
+        Twirl(_gun);
+        Twirl(_offhandGun);
+        _fx.Glow(transform.position, 3f, 0.25f, new Color(1f, 0.85f, 0.4f, 0.6f));
+        _fx.Ring(transform.position, 3.2f, 0.16f, 0.4f, DualGoldColor);
+        _fx.Ring(transform.position, 2f, 0.1f, 0.3f, DualOrangeColor);
+        _fx.Sparks(transform.position, Vector2.up, 180f, 30, 13f, DualGoldColor);
+        _fx.Casings(transform.position, Vector2.zero, 10);
+        IngameManager.Instance.ShakeCamera(0.15f, 0.12f);
+
+        // 지속되는 동안 발밑 고리로 남은 시간을 보여준다 (끝나갈 때 깜빡임)
+        const float BlinkTime = 2f;
+        for (float left = _dualDuration; left > 0f; left -= Time.deltaTime)
+        {
+            _fx.SetTimeRing(left / _dualDuration, left < BlinkTime, DualGoldColor);
+            yield return null;
+        }
         EndDual(true);
     }
 
@@ -1500,8 +1818,10 @@ public class RabbitGunnerSkills : CharacterSkills
         _isDual = false;
         _dualRoutine = null;
         _offhandTurn = false;
+        _fx.SetTimeRing(0f, false, DualGoldColor);
         if (_offhandGun != null)
         {
+            if (natural && wasDual) _fx.DropGun(_offhandGun); // 두 번째 총을 던져 버린다
             _offhandGun.enabled = false;
             _offhandGun.transform.localPosition = _offhandRestPos;
         }
@@ -1524,6 +1844,7 @@ public class RabbitGunnerSkills : CharacterSkills
         CleanupSuper();
         CloseScope();
         CleanupSpecial(); // 필살기 효과는 다음 노드로 넘기지 않는다
+        ResetGuns();
         FinishReload(); // 다음 노드는 탄창을 가득 채운 채로 시작 (재장전 중이었어도 바로 끝냄)
     }
 
@@ -1562,6 +1883,7 @@ public class RabbitGunnerSkills : CharacterSkills
     // 노드 이동·재시작으로 특수기가 도중에 끊겼을 때 남는 것 정리 (빛, 감속, 포탑, 던진 폭탄)
     void CleanupSuper()
     {
+        _rapidHeat = 0f;
         ReturnFx(ref _overdriveFx);
         ReturnFx(ref _dumpGlow);
         Player.SetMoveSpeedRate(1f);
@@ -1576,7 +1898,16 @@ public class RabbitGunnerSkills : CharacterSkills
         CleanupSuper();
         CloseScope();
         CleanupSpecial();
+        ResetGuns();
         FinishReload();
+    }
+
+    // 캐릭터를 바꾸면(연습방) 깔아 둔 포탑·폭탄·범위 표시도 함께 지운다
+    void OnDestroy()
+    {
+        if (_turret != null) Destroy(_turret.gameObject);
+        foreach (var go in _thrownObjects) if (go != null) Destroy(go);
+        foreach (var go in _specialTemp) if (go != null) Destroy(go);
     }
 
     // 총이 커서 쪽을 향할 때 왼쪽을 보면 위아래가 뒤집히지 않게

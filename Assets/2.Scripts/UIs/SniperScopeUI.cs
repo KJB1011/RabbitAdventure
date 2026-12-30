@@ -89,6 +89,15 @@ public class SniperScopeUI : MonoBehaviour
         _timeText.color = seconds < 1f ? new Color(1f, 0.4f, 0.35f) : new Color(1f, 0.9f, 0.85f);
     }
 
+    /// <summary>심장 박동처럼 조준경이 한 번 움찔한다</summary>
+    public void Beat()
+    {
+        if (_scope == null) return;
+        _scope.DOKill();
+        _scope.localScale = Vector3.one * 1.18f;
+        _scope.DOScale(1f, 0.22f).SetEase(Ease.OutQuad);
+    }
+
     void Update() => FollowMouse();
 
     void FollowMouse()

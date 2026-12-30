@@ -50,7 +50,7 @@ public class ShopNode : NodeBase
         _isOpen = true;
 
         _player = IngameManager.Instance.Player;
-        _player?.SetControllable(false);
+        if (_player != null) _player.PushUiLock();
 
         SoundManager.Instance.PlaySFXPitch("SFX/Gen_TipPing", 1.1f, 0.6f);
         if (_slidePanel != null)
@@ -122,7 +122,7 @@ public class ShopNode : NodeBase
         if (SkillGemManager.Instance != null) SkillGemManager.Instance.OnGemsChanged -= HandleGemsChanged;
 
         if (_slidePanel != null) _slidePanel.Hide();
-        if (_player != null) _player.SetControllable(true);
+        if (_player != null) _player.PopUiLock();
     }
 
     private void OnDisable()

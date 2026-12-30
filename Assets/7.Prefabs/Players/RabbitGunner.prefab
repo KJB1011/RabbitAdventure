@@ -6916,6 +6916,9 @@ MonoBehaviour:
   _bombDelay: 1
   _bombRadius: 1.6
   _bombDamageRate: 1.5
+  _bleedDuration: 4
+  _bleedRatePerSecond: 0.2
+  _bleedBonusRate: 0.2
   _quickDrawWindow: 3
   _overdriveFreeTime: 1
   _dumpChargeTime: 1
@@ -6933,7 +6936,7 @@ MonoBehaviour:
   _grenadeSprite: {fileID: 21300000, guid: 84b8db0bdb4773c4eb3963eccefed96a, type: 3}
   _circleSprite: {fileID: -2413806693520163455, guid: a86470a33a6bf42c4b3595704624658b, type: 3}
   _finaleInterval: 0.07
-  _sniperMaxTime: 3
+  _sniperMaxTime: 2
   _sniperDamageRate: 30
   _sniperRadius: 0.35
   _gatlingDuration: 8
