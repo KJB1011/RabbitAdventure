@@ -68,17 +68,27 @@ public class GunnerFx : MonoBehaviour
     public void Sparks(Vector2 pos, Vector2 dir, float spread, int count, float speed, Color color)
     {
         for (int i = 0; i < count; i++)
+            Spark(pos, dir, spread, speed, Color.Lerp(color, Color.white, Random.value * 0.7f));
+    }
+
+    /// <summary>Sparks와 같지만 하나하나 다른 무지갯빛 조각 (다이아에 빛이 갈라지는 느낌)</summary>
+    public void Prism(Vector2 pos, Vector2 dir, float spread, int count, float speed)
+    {
+        for (int i = 0; i < count; i++)
+            Spark(pos, dir, spread, speed, Color.HSVToRGB(Random.value, Random.Range(0.1f, 0.45f), 1f));
+    }
+
+    void Spark(Vector2 pos, Vector2 dir, float spread, float speed, Color color)
+    {
+        Vector2 d = Quaternion.Euler(0f, 0f, Random.Range(-spread, spread)) * dir;
+        _sparks.Emit(new ParticleSystem.EmitParams
         {
-            Vector2 d = Quaternion.Euler(0f, 0f, Random.Range(-spread, spread)) * dir;
-            _sparks.Emit(new ParticleSystem.EmitParams
-            {
-                position = pos,
-                velocity = d * (speed * Random.Range(0.4f, 1.2f)),
-                startLifetime = Random.Range(0.12f, 0.35f),
-                startSize = Random.Range(0.04f, 0.09f),
-                startColor = Color.Lerp(color, Color.white, Random.value * 0.7f),
-            }, 1);
-        }
+            position = pos,
+            velocity = d * (speed * Random.Range(0.4f, 1.2f)),
+            startLifetime = Random.Range(0.12f, 0.35f),
+            startSize = Random.Range(0.04f, 0.09f),
+            startColor = color,
+        }, 1);
     }
 
     /// <summary>총 옆으로 탄피가 튀어 오른다 (쏘는 반대쪽 위로)</summary>
@@ -92,8 +102,8 @@ public class GunnerFx : MonoBehaviour
     }
 
     /// <summary>빈 탄창이 아래로 떨어진다</summary>
-    public void Magazine(Vector2 pos) =>
-        Drop(pos, new Vector2(Random.Range(-0.5f, 0.5f), 0.6f), new Vector3(0.12f, 0.22f, 1f), Steel, 0.6f);
+    public void Magazine(Vector2 pos, bool extended = false) =>
+        Drop(pos, new Vector2(Random.Range(-0.5f, 0.5f), 0.6f), new Vector3(0.12f, extended ? 0.38f : 0.22f, 1f), Steel, 0.6f);
 
     void Drop(Vector2 pos, Vector2 velocity, Vector3 size, Color color, float life)
     {
@@ -134,6 +144,23 @@ public class GunnerFx : MonoBehaviour
             startSize = size,
             startColor = color,
         }, 1);
+    }
+
+    static readonly Color FlameYellow = new Color(1f, 0.8f, 0.35f, 0.75f);
+    static readonly Color FlameRed = new Color(1f, 0.35f, 0.12f, 0.75f);
+
+    /// <summary>radius 안에서 불꽃이 위로 일렁이며 피어오른다</summary>
+    public void Flame(Vector2 pos, float radius, int count, float size)
+    {
+        for (int i = 0; i < count; i++)
+            _glow.Emit(new ParticleSystem.EmitParams
+            {
+                position = pos + Random.insideUnitCircle * radius,
+                velocity = new Vector2(Random.Range(-0.4f, 0.4f), Random.Range(0.8f, 2f)),
+                startLifetime = Random.Range(0.2f, 0.45f),
+                startSize = size * Random.Range(0.6f, 1.3f),
+                startColor = Color.Lerp(FlameRed, FlameYellow, Random.value),
+            }, 1);
     }
 
     /// <summary>둘레에서 center로 빛 알갱이가 빨려 든다 (힘을 모으는 느낌)</summary>
@@ -210,7 +237,15 @@ public class GunnerFx : MonoBehaviour
 
     /// <summary>a→b를 꿰뚫은 굵은 빛줄기가 남아 있다가 가늘어지며 사라진다</summary>
     public void Beam(Vector2 a, Vector2 b, float width, float life, Color color) =>
-        StartCoroutine(BeamRoutine(a, b, width, life, color));
+        StartCoroutine(BeamRoutine(a, b, width, life, color, false));
+
+    /// <summary>십자 모양으로 반짝이는 별빛 (끝으로 갈수록 뾰족하다)</summary>
+    public void Shine(Vector2 center, float size, float life, Color color)
+    {
+        Vector2 side = Vector2.right * (size * 0.6f), up = Vector2.up * size;
+        StartCoroutine(BeamRoutine(center - side, center + side, size * 0.2f, life, color, true));
+        StartCoroutine(BeamRoutine(center - up, center + up, size * 0.2f, life, color, true));
+    }
 
     /// <summary>center에서 사방으로 뻗는 빛살</summary>
     public void Rays(Vector2 center, int count, float length, float width, float life, Color color)
@@ -223,16 +258,24 @@ public class GunnerFx : MonoBehaviour
         }
     }
 
-    IEnumerator BeamRoutine(Vector2 a, Vector2 b, float width, float life, Color color)
+    // 양 끝이 뾰족하고 가운데가 굵은 모양
+    static readonly AnimationCurve Pointed = new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(0.5f, 1f), new Keyframe(1f, 0f));
+
+    IEnumerator BeamRoutine(Vector2 a, Vector2 b, float width, float life, Color color, bool pointed)
     {
-        var glow = MakeLine("Beam", 2, SmokeOrder);
+        var glow = MakeLine("Beam", 3, SmokeOrder); // 가운데 점이 있어야 가운데만 굵게 그릴 수 있다
         var go = glow.gameObject;
         go.transform.SetParent(null);
         _worldTemp.Add(go);
-        var core = MakeLine("Core", 2, GlowOrder);
+        var core = MakeLine("Core", 3, GlowOrder);
         core.transform.SetParent(go.transform);
-        glow.SetPosition(0, a); glow.SetPosition(1, b);
-        core.SetPosition(0, a); core.SetPosition(1, b);
+        foreach (var line in new[] { glow, core })
+        {
+            line.SetPosition(0, a);
+            line.SetPosition(1, (a + b) * 0.5f);
+            line.SetPosition(2, b);
+            if (pointed) line.widthCurve = Pointed;
+        }
 
         for (float t = 0f; t < life && go != null; t += Time.deltaTime)
         {
@@ -262,6 +305,89 @@ public class GunnerFx : MonoBehaviour
     {
         if (_aimLine != null) _aimLine.enabled = false;
     }
+
+    /// <summary>from에서 나온 빛이 휘어지며 to로 빨려 든다. 닿으면 onArrive</summary>
+    public void FlyTo(Vector2 from, System.Func<Vector2> to, float time, Color color, System.Action onArrive) =>
+        StartCoroutine(FlyToRoutine(from, to, time, color, onArrive));
+
+    IEnumerator FlyToRoutine(Vector2 from, System.Func<Vector2> to, float time, Color color, System.Action onArrive)
+    {
+        float bend = Random.value < 0.5f ? -1f : 1f; // 어느 쪽으로 휘어 갈지
+        for (float t = 0f; t < time; t += Time.deltaTime)
+        {
+            float k = t / time;
+            Vector2 end = to(); // 받는 쪽이 움직여도 따라간다
+            Vector2 side = Vector2.Perpendicular(end - from).normalized * (bend * Mathf.Sin(k * Mathf.PI));
+            Glow(Vector2.Lerp(from, end, k * k) + side, 0.22f, 0.14f, color);
+            yield return null;
+        }
+        onArrive?.Invoke();
+    }
+
+    // ── 조준 고정 표시 (유도탄이 노리는 적) ───────────────────
+
+    const float LockTime = 0.6f;
+    readonly LineRenderer[] _lockCorners = new LineRenderer[4];
+    EnemyBase _lockTarget;
+    float _lockUntil;
+    Coroutine _lockRoutine;
+
+    /// <summary>노리는 적을 네 귀퉁이 꺾쇠로 감싼다. 같은 적을 계속 쏘면 그대로 유지된다</summary>
+    public void LockOn(EnemyBase target, Color color)
+    {
+        _lockUntil = Time.time + LockTime;
+        if (_lockRoutine != null && _lockTarget == target) return;
+        if (_lockRoutine != null) StopCoroutine(_lockRoutine);
+        _lockTarget = target;
+        _lockRoutine = StartCoroutine(LockOnRoutine(target, color));
+    }
+
+    IEnumerator LockOnRoutine(EnemyBase target, Color color)
+    {
+        const float CloseTime = 0.15f, FadeTime = 0.2f;
+        for (int i = 0; i < 4; i++)
+        {
+            if (_lockCorners[i] == null) _lockCorners[i] = MakeLine("LockCorner", 3, GlowOrder);
+            _lockCorners[i].enabled = true;
+            _lockCorners[i].widthMultiplier = 0.06f;
+        }
+
+        for (float t = 0f; Time.time < _lockUntil && target != null && !target.IsDead && target.gameObject.activeInHierarchy; t += Time.deltaTime)
+        {
+            Vector2 center = target.transform.position;
+            float half = 0.8f;
+            if (target.CharSprite != null)
+            {
+                Bounds b = target.CharSprite.bounds;
+                center = b.center;
+                half = Mathf.Clamp(Mathf.Max(b.extents.x, b.extents.y) * 0.8f, 0.5f, 1.8f);
+            }
+            half *= Mathf.Lerp(2f, 1f, t / CloseTime); // 바깥에서 조여 든다
+            Color c = new Color(color.r, color.g, color.b, 0.85f * Mathf.Clamp01((_lockUntil - Time.time) / FadeTime));
+
+            for (int i = 0; i < 4; i++)
+            {
+                float x = i < 2 ? 1f : -1f, y = i % 2 == 0 ? 1f : -1f;
+                Vector2 corner = center + new Vector2(x, y) * half;
+                float arm = half * 0.4f;
+                _lockCorners[i].SetPosition(0, corner + Vector2.left * (x * arm));
+                _lockCorners[i].SetPosition(1, corner);
+                _lockCorners[i].SetPosition(2, corner + Vector2.down * (y * arm));
+                _lockCorners[i].startColor = _lockCorners[i].endColor = c;
+            }
+            yield return null;
+        }
+        HideLockOn();
+    }
+
+    void HideLockOn()
+    {
+        foreach (var corner in _lockCorners) if (corner != null) corner.enabled = false;
+        _lockRoutine = null;
+        _lockTarget = null;
+    }
+
+    void OnDisable() => HideLockOn(); // 꺼지면 코루틴이 멈추므로 표시도 함께 지운다
 
     /// <summary>지금 모습 그대로 잔상을 남긴다</summary>
     public void Afterimage(Color color, float life = 0.28f)

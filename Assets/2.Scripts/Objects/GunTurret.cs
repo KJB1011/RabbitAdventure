@@ -126,7 +126,7 @@ public class GunTurret : MonoBehaviour
 /// </summary>
 public class HomingMissile : MonoBehaviour
 {
-    /// <summary>유도탄의 속도·색 (포탑용 기본값 / 총잡이 기본기 유도탄은 더 빠르고 하늘색)</summary>
+    /// <summary>유도탄의 속도·색 (포탑용 기본값 / 총잡이 기본기 유도탄은 더 빠르고 초록색)</summary>
     public struct Style
     {
         public float speed;          // 초당 이동 거리
@@ -138,6 +138,7 @@ public class HomingMissile : MonoBehaviour
         public Color trailHead;      // 꼬리 앞쪽 색
         public Color trailTail;      // 꼬리 끝 색
         public System.Action<Vector2, Vector2> onImpact; // 맞은 자리의 추가 연출 (위치, 날아가던 방향). 없으면 null
+        public System.Action<Vector2> onFly;             // 날아가는 동안 짧은 간격으로 부르는 추가 연출 (위치). 없으면 null
 
         public static Style Turret => new Style
         {
@@ -157,7 +158,7 @@ public class HomingMissile : MonoBehaviour
 
     EnemyBase _target;
     PlayerController _owner;
-    float _damageRate, _life;
+    float _damageRate, _life, _nextFly;
     Vector2 _dir;
     bool _done;
     Style _style;
@@ -256,6 +257,11 @@ public class HomingMissile : MonoBehaviour
             if (CheckHit()) return;
         }
         transform.rotation = Quaternion.Euler(0f, 0f, Mathf.Atan2(_dir.y, _dir.x) * Mathf.Rad2Deg);
+
+        const float FlyFxInterval = 0.03f;
+        if (_style.onFly == null || Time.time < _nextFly) return;
+        _nextFly = Time.time + FlyFxInterval;
+        _style.onFly(transform.position);
     }
 
     // 적의 몸(EnemyHitbox)이나 상자에 닿으면 터진다 (목표가 아니어도 맞은 대상에게)
